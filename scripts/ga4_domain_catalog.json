@@ -2,198 +2,248 @@
   {
     "key": "hk.lkk.com",
     "host": "hk.lkk.com",
-    "label": "Hong Kong"
+    "label": "Hong Kong",
+    "propertyId": "377253102",
+    "timeZone": "Asia/Hong_Kong"
   },
   {
     "key": "usa.lkk.com",
     "host": "usa.lkk.com",
-    "label": "United States"
+    "label": "United States",
+    "propertyId": "398685110",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "malaysia.lkk.com",
     "host": "malaysia.lkk.com",
-    "label": "Malaysia"
+    "label": "Malaysia",
+    "propertyId": "367098012",
+    "timeZone": "Asia/Kuala_Lumpur"
   },
   {
     "key": "ca.lkk.com",
     "host": "ca.lkk.com",
-    "label": "Canada"
+    "label": "Canada",
+    "propertyId": "370921236",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "tw.lkk.com",
     "host": "tw.lkk.com",
-    "label": "Taiwan"
+    "label": "Taiwan",
+    "propertyId": "372928120",
+    "timeZone": "Asia/Taipei"
   },
   {
     "key": "au.lkk.com",
     "host": "au.lkk.com",
-    "label": "Australia"
+    "label": "Australia",
+    "propertyId": "370583564",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "sg.lkk.com",
     "host": "sg.lkk.com",
-    "label": "Singapore"
+    "label": "Singapore",
+    "propertyId": "367881323",
+    "timeZone": "Asia/Singapore"
   },
   {
     "key": "kr.lkk.com",
     "host": "kr.lkk.com",
-    "label": "South Korea"
+    "label": "South Korea",
+    "propertyId": "365539943",
+    "timeZone": "Asia/Seoul"
   },
   {
     "key": "csa.lkk.com",
     "host": "csa.lkk.com",
-    "label": "Central & South America"
+    "label": "Central & South America",
+    "propertyId": "365051596",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "id.lkk.com",
     "host": "id.lkk.com",
-    "label": "Indonesia"
+    "label": "Indonesia",
+    "propertyId": "365064368",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "eu.lkk.com",
     "host": "eu.lkk.com",
-    "label": "Europe"
+    "label": "Europe",
+    "propertyId": "365568280",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "nz.lkk.com",
     "host": "nz.lkk.com",
-    "label": "New Zealand"
+    "label": "New Zealand",
+    "propertyId": "370583564",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "jp.lkk.com",
     "host": "jp.lkk.com",
-    "label": "Japan"
+    "label": "Japan",
+    "propertyId": "359271345",
+    "timeZone": "Asia/Tokyo"
   },
   {
     "key": "ph.lkk.com",
     "host": "ph.lkk.com",
-    "label": "Philippines"
+    "label": "Philippines",
+    "propertyId": "367186392",
+    "timeZone": "Asia/Manila"
   },
   {
     "key": "in.lkk.com",
     "host": "in.lkk.com",
-    "label": "India"
+    "label": "India",
+    "propertyId": "364795029",
+    "timeZone": "Asia/Kolkata"
   },
   {
     "key": "vn.lkk.com",
     "host": "vn.lkk.com",
-    "label": "Vietnam"
+    "label": "Vietnam",
+    "propertyId": "368579958",
+    "timeZone": "Asia/Ho_Chi_Minh"
   },
   {
     "key": "corporate.lkk.com",
     "host": "corporate.lkk.com",
-    "label": "Corporate Site"
+    "label": "Corporate Site",
+    "propertyId": "363074114",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "gawa:259299200",
     "host": "shopuk.lkk.com",
-    "label": "United Kingdom \u2014 Shopify",
+    "label": "United Kingdom — Shopify",
     "propertyId": "259299200",
-    "propertyName": "LKK - Shopify - GA4"
+    "propertyName": "LKK - Shopify - GA4",
+    "timeZone": "Europe/London"
   },
   {
     "key": "gawa:270258410",
     "host": "www.lkkprofessional.com",
-    "label": "Germany \u2014 Professional",
+    "label": "Germany — Professional",
     "propertyId": "270258410",
-    "propertyName": "LKK Professional DE Property"
+    "propertyName": "LKK Professional DE Property",
+    "timeZone": "Europe/Berlin"
   },
   {
     "key": "gawa:274757322",
     "host": "uk.lkk.com",
     "label": "United Kingdom",
     "propertyId": "274757322",
-    "propertyName": "LKK - UK - GA4"
+    "propertyName": "LKK - UK - GA4",
+    "timeZone": "Europe/London"
   },
   {
     "key": "gawa:359131146",
     "host": "gr.lkk.com",
     "label": "Greece",
     "propertyId": "359131146",
-    "propertyName": "Lkk-Greece - GA4"
+    "propertyName": "Lkk-Greece - GA4",
+    "timeZone": "Europe/Athens"
   },
   {
     "key": "gawa:359138868",
     "host": "www.lkkprofessional.com",
-    "label": "Netherlands \u2014 Professional",
+    "label": "Netherlands — Professional",
     "propertyId": "359138868",
-    "propertyName": "LKK Professional NL - GA4"
+    "propertyName": "LKK Professional NL - GA4",
+    "timeZone": "Europe/Amsterdam"
   },
   {
     "key": "gawa:359140744",
     "host": "de.lkk.com",
     "label": "Germany",
     "propertyId": "359140744",
-    "propertyName": "LKK - DE (Magnetic) - GA4"
+    "propertyName": "LKK - DE (Magnetic) - GA4",
+    "timeZone": "Europe/Berlin"
   },
   {
     "key": "gawa:359143062",
     "host": "nl.lkk.com",
     "label": "Netherlands",
     "propertyId": "359143062",
-    "propertyName": "LKK - NL (Magnetic) - GA4"
+    "propertyName": "LKK - NL (Magnetic) - GA4",
+    "timeZone": "Europe/Amsterdam"
   },
   {
     "key": "gawa:359143969",
     "host": "www.lkkprofessional.com",
-    "label": "Global \u2014 Professional",
+    "label": "Global — Professional",
     "propertyId": "359143969",
-    "propertyName": "LKK - Professional - GA4"
+    "propertyName": "LKK - Professional - GA4",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "gawa:359148543",
     "host": "pl.lkk.com",
     "label": "Poland",
     "propertyId": "359148543",
-    "propertyName": "LKK - PL - GA4"
+    "propertyName": "LKK - PL - GA4",
+    "timeZone": "Europe/Warsaw"
   },
   {
     "key": "gawa:359149333",
     "host": "es.lkk.com",
     "label": "Spain",
     "propertyId": "359149333",
-    "propertyName": "LKK - ES - GA4"
+    "propertyName": "LKK - ES - GA4",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "gawa:359151329",
     "host": "cz.lkk.com",
     "label": "Czech Republic",
     "propertyId": "359151329",
-    "propertyName": "LKK - CZ - GA4"
+    "propertyName": "LKK - CZ - GA4",
+    "timeZone": "Europe/Prague"
   },
   {
     "key": "gawa:359159762",
     "host": "No hostname recorded",
-    "label": "United Kingdom \u2014 Hot Wok Kitchen",
+    "label": "United Kingdom — Hot Wok Kitchen",
     "propertyId": "359159762",
-    "propertyName": "LKK - Hot Wok Kitchen - GA4"
+    "propertyName": "LKK - Hot Wok Kitchen - GA4",
+    "timeZone": "Europe/London"
   },
   {
     "key": "gawa:359359758",
     "host": "fr.lkk.com",
     "label": "France",
     "propertyId": "359359758",
-    "propertyName": "LKK - France - GA4"
+    "propertyName": "LKK - France - GA4",
+    "refresh": "awaiting-timezone"
   },
   {
     "key": "gawa:435274171",
     "host": "kungfudragon.co.uk",
-    "label": "United Kingdom \u2014 Kung Fu LKK",
+    "label": "United Kingdom — Kung Fu LKK",
     "propertyId": "435274171",
-    "propertyName": "Kung Fu LKK - GA4"
+    "propertyName": "Kung Fu LKK - GA4",
+    "timeZone": "Europe/London"
   },
   {
     "key": "gawa:482136493",
     "host": "bg.lkk.com",
     "label": "Bulgaria",
     "propertyId": "482136493",
-    "propertyName": "Bulgaria"
+    "propertyName": "Bulgaria",
+    "timeZone": "Europe/Sofia"
   },
   {
     "key": "gawa:507647134",
     "host": "pt.lkk.com",
     "label": "Portugal",
     "propertyId": "507647134",
-    "propertyName": "pt.lkk.com"
+    "propertyName": "pt.lkk.com",
+    "refresh": "awaiting-timezone"
   }
 ]
