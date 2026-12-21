@@ -857,10 +857,8 @@
     rows.sort((a,b)=>b.views-a.views||String(a.ref).localeCompare(String(b.ref)));
     return rows;
   }
-  function originOtherListHtml(kind,host,path,otherTotal){
-    const start=Math.round((Date.parse(state.start+"T00:00:00Z")-base)/86400000),end=Math.round((Date.parse(state.end+"T00:00:00Z")-base)/86400000);
-    const rows=topOtherPages(kind,host,path,start,end);
-    if(rows===null)return '<p class="origin-other-empty">The previous pages in Other are not in this snapshot yet.</p>';
+  const originOtherCache=new Map();
+  function originOtherRowsHtml(host,rows,otherTotal){
     if(!rows.length)return '<p class="origin-other-empty">No Other previous pages in this period.</p>';
     const top=rows.slice(0,5),total=Math.max(Number(otherTotal)||0,rows.reduce((n,row)=>n+row.views,0));
     return '<strong>Top 5 pages in Other</strong><ol>'+top.map((row,i)=>{
@@ -869,15 +867,52 @@
       return '<li class="origin-other-row"><span>'+(i+1)+'</span><span>'+name+'</span><span>'+fmt(row.views)+'</span><span>'+share.toFixed(0)+'%</span></li>';
     }).join("")+"</ol>";
   }
-  function toggleOriginOther(trigger){
+  function originOtherSnapshotHtml(kind,host,path,otherTotal){
+    const start=Math.round((Date.parse(state.start+"T00:00:00Z")-base)/86400000),end=Math.round((Date.parse(state.end+"T00:00:00Z")-base)/86400000);
+    const rows=topOtherPages(kind,host,path,start,end);
+    if(rows===null)return null;
+    return originOtherRowsHtml(host,rows,otherTotal);
+  }
+  async function loadOriginOther(kind,host,path,otherTotal){
+    const key=[kind,host,path,state.start,state.end].join("|");
+    const cached=originOtherCache.get(key);
+    if(cached)return originOtherRowsHtml(host,cached.pages,cached.otherTotal||otherTotal);
+    const response=await fetch("/origin-other",{
+      method:"POST",
+      credentials:"same-origin",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({kind,host,path,start:state.start,end:state.end})
+    });
+    let data={};
+    try{data=await response.json()}catch(err){data={}}
+    if(!response.ok)throw new Error(data.error||"Could not load Other pages");
+    const pages=Array.isArray(data.pages)?data.pages.map(row=>({ref:String(row.ref||""),views:Number(row.views)||0})).filter(row=>row.ref&&row.views>0):[];
+    const liveTotal=Number(data.otherTotal)||0;
+    originOtherCache.set(key,{pages,otherTotal:liveTotal});
+    return originOtherRowsHtml(host,pages,liveTotal||otherTotal);
+  }
+  async function toggleOriginOther(trigger){
     const item=trigger.closest(".item");
     if(!item)return;
     const list=item.querySelector(".origin-other-list"),btn=item.querySelector(".origin-other-more");
     if(!list)return;
     const open=list.hidden;
-    if(open)list.innerHTML=originOtherListHtml(trigger.dataset.otherKind||"product",trigger.dataset.otherHost||"",trigger.dataset.otherPath||"",trigger.dataset.otherTotal||"0");
     list.hidden=!open;
     if(btn){btn.setAttribute("aria-expanded",open?"true":"false");btn.textContent=open?"Hide Other pages":"See Other pages"}
+    if(!open)return;
+    const kind=trigger.dataset.otherKind||"product",host=trigger.dataset.otherHost||"",path=trigger.dataset.otherPath||"",otherTotal=trigger.dataset.otherTotal||"0";
+    const token=String(Date.now())+"-"+Math.random().toString(16).slice(2);
+    list.dataset.otherToken=token;
+    list.innerHTML='<p class="origin-other-empty">Loading Other pages…</p>';
+    try{
+      const html=await loadOriginOther(kind,host,path,otherTotal);
+      if(list.dataset.otherToken!==token||list.hidden)return;
+      list.innerHTML=html;
+    }catch(err){
+      if(list.dataset.otherToken!==token||list.hidden)return;
+      const snapshot=originOtherSnapshotHtml(kind,host,path,otherTotal);
+      list.innerHTML=snapshot||('<p class="origin-other-empty">'+esc(err&&err.message?err.message:"Could not load Other pages")+"</p>");
+    }
   }
   function fitOriginBarLabels(root=document){
     root.querySelectorAll(".item-origin span").forEach(span=>{

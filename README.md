@@ -33,6 +33,18 @@ https://lkk-ga4-dashboard.terencefong622.workers.dev/ask
 
 `OPENAI_API_KEY` is stored as a Cloudflare Worker secret. Do not put the key in this repository, in `ask-config.js`, or in chat.
 
+## Other previous pages
+
+Clicking **See Other pages** asks the Worker for that product or recipe page’s previous pages in the selected dates. The Worker queries GA4 and returns the top 5 pages in the Other share.
+
+`GA4_SERVICE_ACCOUNT_JSON` must stay a Worker secret. Do not put the service-account JSON in this repository, in the browser, or in chat.
+
+```bash
+npx wrangler secret put GA4_SERVICE_ACCOUNT_JSON
+```
+
+After signing in, a ready lookup returns `{"ok":true,"ga4":true}` from `/origin-other/health`.
+
 ### Publish a code change
 
 A commit on this machine is pushed to GitHub and then deployed to the live Worker. Saving a file without committing does not publish it. The password and the OpenAI key stay in Cloudflare and are not part of the commit.
@@ -69,4 +81,4 @@ export DASHBOARD_PASSWORD=your_team_password
 python3 scripts/ask_server.py
 ```
 
-Then open http://127.0.0.1:8080/ . Local pages keep using same-origin `/ask`. If `DASHBOARD_PASSWORD` is omitted, the local server stays open for development.
+Then open http://127.0.0.1:8080/ . Local pages keep using same-origin `/ask` and `/origin-other`. If `DASHBOARD_PASSWORD` is omitted, the local server stays open for development. Set `GA4_SERVICE_ACCOUNT_JSON` in the local environment to load Other pages on demand.

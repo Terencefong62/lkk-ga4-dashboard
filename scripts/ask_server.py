@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 from ask_openai import openai_answer, openai_ready
+from ga4_origin_other import OriginOtherError, ga4_ready, parse_origin_other_request, top_other_pages
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = os.environ.get("LKK_ASK_HOST", "127.0.0.1")
@@ -274,6 +275,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/ask/health":
             self._send(200, json.dumps({"ok": True, "openai": openai_ready()}))
             return
+        if path == "/origin-other/health":
+            self._send(200, json.dumps({"ok": True, "ga4": ga4_ready()}))
+            return
         if self._blocked(self.path):
             self._send(404, json.dumps({"error": "Not found"}))
             return
@@ -304,6 +308,22 @@ class Handler(SimpleHTTPRequestHandler):
             self._redirect(next_path, {"Set-Cookie": self._cookie(create_session_value(), SESSION_TTL_SECONDS)})
             return
         if self._require_login():
+            return
+        if path == "/origin-other":
+            if length > 4_000:
+                self._send(413, json.dumps({"error": "Request is too large"}))
+                return
+            if not ga4_ready():
+                self._send(503, json.dumps({"error": "GA4 is not configured"}))
+                return
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                result = top_other_pages(parse_origin_other_request(payload))
+                self._send(200, json.dumps(result))
+            except OriginOtherError as err:
+                self._send(err.status, json.dumps({"error": str(err)}))
+            except Exception as err:
+                self._send(400, json.dumps({"error": str(err)}))
             return
         if path != "/ask":
             self._send(404, json.dumps({"error": "Not found"}))

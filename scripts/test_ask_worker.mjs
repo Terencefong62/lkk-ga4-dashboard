@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import worker from "../cloudflare/ask-worker.js";
+import { referrerClass, referrerKey } from "../cloudflare/ga4-origin.js";
+
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const ga4Account = {
+  type: "service_account",
+  client_email: "ga4-test@example.iam.gserviceaccount.com",
+  private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+};
 
 const workerOrigin = "https://lkk-ga4-dashboard.terencefong622.workers.dev";
 function memoryKv() {
@@ -44,8 +53,31 @@ function cookieFrom(response) {
 
 const originalFetch = globalThis.fetch;
 let lastOpenAIRequest = null;
+let lastGa4Request = null;
 globalThis.fetch = async (url, options) => {
-  lastOpenAIRequest = { url: String(url), options };
+  const href = String(url);
+  if (href.includes("oauth2.googleapis.com/token")) {
+    return new Response(JSON.stringify({ access_token: "ga4-token", expires_in: 3600 }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (href.includes("analyticsdata.googleapis.com")) {
+    lastGa4Request = { url: href, options, body: JSON.parse(options.body) };
+    return new Response(JSON.stringify({
+      rows: [
+        { dimensionValues: [{ value: "https://hk.lkk.com/recipes/oyster-sauce-chicken" }], metricValues: [{ value: "10" }] },
+        { dimensionValues: [{ value: "https://hk.lkk.com/products" }], metricValues: [{ value: "8" }] },
+        { dimensionValues: [{ value: "https://hk.lkk.com/" }], metricValues: [{ value: "40" }] },
+        { dimensionValues: [{ value: "https://www.google.com/" }], metricValues: [{ value: "25" }] },
+        { dimensionValues: [{ value: "(not set)" }], metricValues: [{ value: "12" }] },
+        { dimensionValues: [{ value: "https://hk.lkk.com/about-us" }], metricValues: [{ value: "9" }] },
+        { dimensionValues: [{ value: "https://facebook.com/lkk" }], metricValues: [{ value: "7" }] },
+        { dimensionValues: [{ value: "https://hk.lkk.com/news" }], metricValues: [{ value: "3" }] },
+      ],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }
+  lastOpenAIRequest = { url: href, options };
   const payload = JSON.parse(options.body);
   const user = JSON.parse(payload.messages[1].content);
   return new Response(JSON.stringify({
@@ -68,6 +100,10 @@ try {
   const blockedAsk = await readJson(await worker.fetch(request("/ask/health"), env));
   assert.equal(blockedAsk.status, 401);
   assert.equal(blockedAsk.body.error, "Sign in required");
+
+  const blockedOther = await readJson(await worker.fetch(request("/origin-other/health"), env));
+  assert.equal(blockedOther.status, 401);
+  assert.equal(blockedOther.body.error, "Sign in required");
 
   const loginPage = await worker.fetch(request("/login"), env);
   assert.equal(loginPage.status, 200);
@@ -117,6 +153,86 @@ try {
     { DASHBOARD_PASSWORD: "team-secret" },
   ));
   assert.deepEqual(missingKey.body, { ok: true, openai: false });
+
+  assert.equal(referrerClass("https://hk.lkk.com/recipes/oyster-sauce-chicken", "product"), "recipe");
+  assert.equal(referrerClass("https://hk.lkk.com/products", "product"), "listing");
+  assert.equal(referrerClass("https://hk.lkk.com/", "product"), "other");
+  assert.equal(referrerKey("https://www.google.com/"), "www.google.com");
+  assert.equal(referrerKey("https://hk.lkk.com/about-us"), "/about-us");
+
+  const missingGa4 = await readJson(await worker.fetch(
+    request("/origin-other/health", { headers: { Cookie: cookie } }),
+    env,
+  ));
+  assert.deepEqual(missingGa4.body, { ok: true, ga4: false });
+
+  const unconfiguredOther = await readJson(await worker.fetch(
+    request("/origin-other", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        host: "hk.lkk.com",
+        path: "/products/oyster-sauce",
+        kind: "product",
+        start: "2026-12-01",
+        end: "2026-12-07",
+      }),
+    }),
+    env,
+  ));
+  assert.equal(unconfiguredOther.status, 503);
+  assert.equal(unconfiguredOther.body.error, "GA4 is not configured");
+
+  const ga4Env = { ...env, GA4_SERVICE_ACCOUNT_JSON: JSON.stringify(ga4Account) };
+  const ga4Health = await readJson(await worker.fetch(
+    request("/origin-other/health", { headers: { Cookie: cookie } }),
+    ga4Env,
+  ));
+  assert.deepEqual(ga4Health.body, { ok: true, ga4: true });
+
+  const badMarket = await readJson(await worker.fetch(
+    request("/origin-other", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        host: "example.com",
+        path: "/products/oyster-sauce",
+        kind: "product",
+        start: "2026-12-01",
+        end: "2026-12-07",
+      }),
+    }),
+    ga4Env,
+  ));
+  assert.equal(badMarket.status, 400);
+  assert.equal(badMarket.body.error, "Unknown market");
+
+  const otherPages = await readJson(await worker.fetch(
+    request("/origin-other", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: workerOrigin, Cookie: cookie },
+      body: JSON.stringify({
+        host: "hk.lkk.com",
+        path: "/products/oyster-sauce",
+        kind: "product",
+        start: "2026-12-01",
+        end: "2026-12-07",
+      }),
+    }),
+    ga4Env,
+  ));
+  assert.equal(otherPages.status, 200);
+  assert.equal(otherPages.body.otherTotal, 96);
+  assert.deepEqual(otherPages.body.pages, [
+    { ref: "/", views: 40 },
+    { ref: "www.google.com", views: 25 },
+    { ref: "(not set)", views: 12 },
+    { ref: "/about-us", views: 9 },
+    { ref: "facebook.com/lkk", views: 7 },
+  ]);
+  assert.match(lastGa4Request.url, /properties\/377253102:runReport$/);
+  assert.equal(lastGa4Request.options.headers.Authorization, "Bearer ga4-token");
+  assert.equal(lastGa4Request.body.dimensionFilter.andGroup.expressions[1].filter.stringFilter.value, "/products/oyster-sauce");
 
   const ask = await readJson(await worker.fetch(
     request("/ask", {

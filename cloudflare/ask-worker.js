@@ -1,3 +1,5 @@
+import { ga4Ready, parseOriginOtherRequest, topOtherPages } from "./ga4-origin.js";
+
 const ALLOWED_ORIGINS = new Set([
   "https://lkk-ga4-dashboard.terencefong622.workers.dev",
   "http://127.0.0.1:8080",
@@ -408,6 +410,48 @@ async function handleAsk(request, env) {
   }
 }
 
+function originOtherStatus(message) {
+  if (/Unknown market|Invalid |Date range|too long|JSON/.test(message)) return 400;
+  if (/not set|not valid|not a Google/.test(message)) return 503;
+  return 502;
+}
+
+async function handleOriginOther(request, env) {
+  const url = new URL(request.url);
+  const path = normalizePath(url.pathname);
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: { ...corsHeaders(request), ...privateHeaders() } });
+  }
+
+  if (path === "/origin-other/health") {
+    if (request.method !== "GET") {
+      return jsonResponse(request, 405, { error: "Method not allowed" });
+    }
+    return jsonResponse(request, 200, { ok: true, ga4: ga4Ready(env) });
+  }
+
+  if (path !== "/origin-other") {
+    return jsonResponse(request, 404, { error: "Not found" });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse(request, 405, { error: "Method not allowed" });
+  }
+  if (!ga4Ready(env)) {
+    return jsonResponse(request, 503, { error: "GA4 is not configured" });
+  }
+
+  try {
+    const payload = await request.json();
+    const query = parseOriginOtherRequest(payload);
+    const result = await topOtherPages(env, query);
+    return jsonResponse(request, 200, result);
+  } catch (err) {
+    const message = String(err && err.message ? err.message : err);
+    return jsonResponse(request, originOtherStatus(message), { error: message });
+  }
+}
+
 async function serveAsset(request, env) {
   if (!env.ASSETS) return new Response("Not found", { status: 404, headers: privateHeaders() });
   const asset = await env.ASSETS.fetch(request);
@@ -439,14 +483,14 @@ export default {
     if (path === "/images/lkk-logo-corporate.svg") return serveAsset(request, env);
 
     if (!loginConfigured(env)) {
-      if (path === "/ask" || path === "/ask/health") {
+      if (path === "/ask" || path === "/ask/health" || path === "/origin-other" || path === "/origin-other/health") {
         return jsonResponse(request, 503, { error: "Login is not configured" });
       }
       return htmlResponse(loginPage({ configured: false }), 503);
     }
 
     if (!(await sessionValid(request, env))) {
-      if (path === "/ask" || path === "/ask/health") {
+      if (path === "/ask" || path === "/ask/health" || path === "/origin-other" || path === "/origin-other/health") {
         if (request.method === "OPTIONS") {
           return new Response(null, { status: 204, headers: { ...corsHeaders(request), ...privateHeaders() } });
         }
@@ -457,6 +501,9 @@ export default {
 
     if (path === "/ask" || path === "/ask/health") {
       return handleAsk(request, env);
+    }
+    if (path === "/origin-other" || path === "/origin-other/health") {
+      return handleOriginOther(request, env);
     }
     return serveAsset(request, env);
   },

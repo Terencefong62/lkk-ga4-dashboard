@@ -39,6 +39,7 @@ class AskServerTest(unittest.TestCase):
         os.environ["LKK_ASK_PORT"] = "18080"
         os.environ.pop("DASHBOARD_PASSWORD", None)
         os.environ.pop("DASHBOARD_SESSION_SECRET", None)
+        os.environ.pop("GA4_SERVICE_ACCOUNT_JSON", None)
         import importlib
         import ask_openai
         import ask_server
@@ -58,6 +59,27 @@ class AskServerTest(unittest.TestCase):
             data = json.loads(res.read().decode("utf-8"))
         self.assertTrue(data["ok"])
         self.assertTrue(data["openai"])
+
+    def test_origin_other_health_and_missing_ga4(self):
+        with urlopen("http://127.0.0.1:18080/origin-other/health") as res:
+            data = json.loads(res.read().decode("utf-8"))
+        self.assertTrue(data["ok"])
+        self.assertFalse(data["ga4"])
+        req = Request(
+            "http://127.0.0.1:18080/origin-other",
+            data=json.dumps({
+                "host": "hk.lkk.com",
+                "path": "/products/oyster-sauce",
+                "kind": "product",
+                "start": "2026-12-01",
+                "end": "2026-12-07",
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(Exception) as raised:
+            urlopen(req)
+        self.assertEqual(raised.exception.code, 503)
 
     def test_ask_uses_openai_proxy(self):
         req = Request(
