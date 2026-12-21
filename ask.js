@@ -3,6 +3,7 @@
   if(!host)return;
   const $=s=>document.querySelector(s);
   const input=$("#ask-input"),submit=$("#ask-submit"),form=$("#ask-form"),chips=$("#ask-chips"),context=$("#ask-context"),mode=$("#ask-mode");
+  const follow=$("#ask-follow"),followInput=$("#ask-follow-input"),followSubmit=$("#ask-follow-submit");
   const drawer=$("#ask-drawer"),scrim=$("#ask-scrim"),thread=$("#ask-thread"),drawerContext=$("#ask-drawer-context"),fab=$("#ask-fab"),closeBtn=$("#ask-close"),chrome=$("#chrome-stack");
   let busy=false,chromeHidden=false,lastFocus=null;
 
@@ -105,13 +106,16 @@
     const ready=host.isReady();
     input.disabled=!ready||on;
     submit.disabled=!ready||on;
+    followInput.disabled=!ready||on;
+    followSubmit.disabled=!ready||on;
     chips.querySelectorAll("button").forEach(btn=>btn.disabled=!ready||on);
     submit.textContent=on?"Asking…":"Ask";
+    followSubmit.textContent=on?"Asking…":"Ask";
   }
   function openDrawer(){
     lastFocus=document.activeElement;
     drawer.hidden=false;scrim.hidden=false;fab.hidden=true;
-    closeBtn.focus();
+    followInput.focus();
   }
   function closeDrawer(){
     drawer.hidden=true;scrim.hidden=true;
@@ -134,6 +138,7 @@
     }
     const snap=host.snapshot();
     input.value=q;
+    followInput.value="";
     openDrawer();
     thread.innerHTML='<p class="ask-q">'+esc(q)+'</p><p class="ask-status">Reading the current dashboard view…</p>';
     setBusy(true);
@@ -162,6 +167,7 @@
   }
 
   form.addEventListener("submit",e=>{e.preventDefault();runAsk(input.value)});
+  follow.addEventListener("submit",e=>{e.preventDefault();runAsk(followInput.value)});
   chips.addEventListener("click",e=>{
     const btn=e.target.closest("[data-ask]");
     if(!btn||btn.disabled)return;
@@ -172,7 +178,7 @@
   fab.addEventListener("click",()=>{
     if(!chromeHidden)input.focus();
     openDrawer();
-    if(host.isReady())input.focus();
+    if(host.isReady())followInput.focus();
   });
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!drawer.hidden)closeDrawer()});
   window.LKKAskSync=syncAsk;

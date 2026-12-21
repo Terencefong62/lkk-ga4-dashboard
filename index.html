@@ -44,6 +44,11 @@
     .ask-a p:last-child{margin:0}
     .ask-src{color:var(--muted);font-size:12px}
     .ask-error{color:var(--red)}
+    .ask-follow{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--line)}
+    .ask-follow input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#f8f7f4;color:var(--ink)}
+    .ask-follow button{border:0;background:var(--red);color:#fff;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer}
+    .ask-follow input:disabled,.ask-follow button:disabled{opacity:.45;cursor:not-allowed}
+    .ask-follow input:focus-visible,.ask-follow button:focus-visible{outline:2px solid #315b8a;outline-offset:2px}
     .control{background:#2a292b;border:1px solid #3b393b;border-radius:8px;padding:3px 8px 4px;min-width:0}.control label{display:block;color:#aaa7a7;font-size:10px;line-height:1.15;margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.control select,.control input{width:100%;min-width:0;background:transparent;color:#fff;border:0;outline:0;font-weight:650;font-size:12px;line-height:1.2;min-height:18px;padding:0;text-overflow:ellipsis}.control option{color:#111;background:#fff}.control option.group-option{color:var(--red);background:#f1efeb;font-size:12px;font-weight:800}.control input::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.75;cursor:pointer}.control input:disabled,.control select:disabled{color:#777;cursor:not-allowed}.control:has(input:disabled),.control:has(select:disabled){opacity:.56}.control.needs-domain{box-shadow:inset 0 0 0 1px #e32d39}
     .type-buttons button:focus-visible,.rank-head:focus-visible{outline:3px solid #f19ba1;outline-offset:2px}
     .grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(310px,.9fr);gap:18px;margin-top:18px;align-items:start}.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow)}.rail{display:flex;flex-direction:column;gap:18px;min-width:0}
@@ -80,7 +85,7 @@
     footer{margin-top:28px;color:#817d79;font-size:12px}.footer-source{display:flex;justify-content:space-between;gap:16px 24px;align-items:baseline;flex-wrap:wrap}.footer-source span:first-child{min-width:0;flex:1 1 280px}.footer-source #footer-sync{flex:0 0 auto;white-space:nowrap}.remarks{margin-top:14px;padding-top:12px;border-top:1px solid #e9e5df}.remarks h2{font:inherit;font-size:11px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:#8c8884;margin:0 0 8px}.remarks ol{margin:0;padding-left:1.15em;line-height:1.55;max-width:980px;overflow-wrap:break-word}.remarks li{margin:0 0 5px}.remarks li:last-child{margin-bottom:0}.desktop-note{display:inline}
     @media(max-width:1100px){.grid{grid-template-columns:1fr}.rail{display:contents}.main{order:1}.engaged{order:2}.ranking{order:3}.engaged .focus-head{flex-direction:row;align-items:baseline;gap:12px}.engaged .focus-head h3{font-size:18px}.engaged .sub{text-align:right}.kpis{grid-template-columns:repeat(3,1fr)}.content-grid{grid-template-columns:repeat(5,280px)}}
     @media(max-width:900px){.toolbar{grid-template-columns:repeat(4,minmax(0,1fr))}}
-    @media(max-width:680px){.shell{padding:16px 14px 34px}.topbar{align-items:stretch;flex-direction:column}.live-stack{align-items:stretch;max-width:none;width:100%}#refreshed-at{text-align:left}.live{padding:8px 12px;max-width:none;width:100%;border-radius:16px}.live-sep{display:none}.desktop-note{display:none}.chrome-stack{top:6px}.toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.ask-row{flex-direction:column}.ask-fab{right:12px;bottom:12px}.ask-drawer{top:auto;bottom:0;width:100%;height:min(78vh,640px);border-left:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0}.kpis{grid-template-columns:1fr 1fr}.main,.ranking,.engaged,.bot-panel{padding:17px}.panel-head,.section-head{align-items:flex-start;flex-direction:column}.chart-toolbar{justify-content:stretch}.chart-toolbar .type-buttons{flex:1 1 100%;min-width:0;width:100%}.chart-wrap{min-height:250px}.donuts,.bot-donuts,.bot-stats{grid-template-columns:1fr}.content-grid{grid-template-columns:repeat(5,260px)}.footer-source{flex-direction:column}}
+    @media(max-width:680px){.shell{padding:16px 14px 34px}.topbar{align-items:stretch;flex-direction:column}.live-stack{align-items:stretch;max-width:none;width:100%}#refreshed-at{text-align:left}.live{padding:8px 12px;max-width:none;width:100%;border-radius:16px}.live-sep{display:none}.desktop-note{display:none}.chrome-stack{top:6px}.toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.ask-row,.ask-follow{flex-direction:column}.ask-fab{right:12px;bottom:12px}.ask-drawer{top:auto;bottom:0;width:100%;height:min(78vh,640px);border-left:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0}.kpis{grid-template-columns:1fr 1fr}.main,.ranking,.engaged,.bot-panel{padding:17px}.panel-head,.section-head{align-items:flex-start;flex-direction:column}.chart-toolbar{justify-content:stretch}.chart-toolbar .type-buttons{flex:1 1 100%;min-width:0;width:100%}.chart-wrap{min-height:250px}.donuts,.bot-donuts,.bot-stats{grid-template-columns:1fr}.content-grid{grid-template-columns:repeat(5,260px)}.footer-source{flex-direction:column}}
     .focus-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0}
     .title-lang{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
     .title-lang[hidden]{display:none}
@@ -250,6 +255,11 @@
   <div class="ask-thread" id="ask-thread">
     <p class="ask-empty">Ask a question about the current domain, period, and traffic type. Replies use the figures already on this dashboard.</p>
   </div>
+  <form class="ask-follow" id="ask-follow">
+    <label class="ask-label" for="ask-follow-input" hidden>Follow-up question</label>
+    <input id="ask-follow-input" type="text" maxlength="280" placeholder="Ask a follow-up" disabled autocomplete="off">
+    <button type="submit" id="ask-follow-submit" disabled>Ask</button>
+  </form>
 </aside>
 <script src="./data.js?v=202612210304-ga4"></script>
 <script src="./duration.js?v=202612210304-ga4"></script>
