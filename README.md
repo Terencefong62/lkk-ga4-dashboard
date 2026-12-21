@@ -47,13 +47,13 @@ After signing in, a ready lookup returns `{"ok":true,"ga4":true}` from `/origin-
 
 ### Publish a code change
 
-A commit on this machine is pushed to GitHub and then deployed to the live Worker. Saving a file without committing does not publish it. The password and the OpenAI key stay in Cloudflare and are not part of the commit.
+GitHub `main` is the source of truth. A commit on this machine is pushed to GitHub. Saving a file without committing does not publish it. Cloudflare deploys the live Worker from `main`. The password and the OpenAI key stay in Cloudflare and are not part of the commit.
 
 ```bash
 git commit -m "Describe the change"
 ```
 
-The same two steps can be run directly:
+The GitHub push can be run directly:
 
 ```bash
 sh scripts/publish.sh
@@ -71,7 +71,7 @@ https://lkk-ga4-dashboard.terencefong622.workers.dev/ask/health
 
 A ready proxy returns `{"ok":true,"openai":true}`.
 
-Daily GA4 snapshot refresh still commits updated files to `main`. The live Worker only picks those files up after a new `npx wrangler deploy`. To automate that deploy, add a GitHub Actions secret named `CLOUDFLARE_API_TOKEN`.
+GA4 snapshot refresh commits updated files to `main`. Cloudflare then deploys the live Worker from that GitHub commit.
 
 ### Local review
 

@@ -1,12 +1,9 @@
 name: Deploy dashboard Worker
 
-# A push of this branch deploys the dashboard Worker when
-# CLOUDFLARE_API_TOKEN is set. main is not included yet: it does not contain
-# the login code, and a main deploy would replace the live site.
+# Cloudflare Workers Builds deploys production from GitHub main.
+# This workflow is a manual backup and does not run on push.
 
 on:
-  push:
-    branches: [cursor/ai-ask-box-5198]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +19,8 @@ jobs:
     steps:
       - name: Check out dashboard
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Deploy password-protected Worker
         env:
@@ -29,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
-            echo "CLOUDFLARE_API_TOKEN is not set. GitHub was updated, but the live Worker was not."
+            echo "CLOUDFLARE_API_TOKEN is not set. GitHub was updated, but this backup deploy did not run."
             exit 0
           fi
           npx wrangler deploy

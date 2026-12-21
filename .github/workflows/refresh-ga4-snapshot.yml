@@ -1,15 +1,14 @@
 name: Refresh GA4 snapshot
 
-# Daily refresh at 08:00 Asia/Shanghai. A successful pull rewrites the live
-# dashboard JavaScript (data.js, chunks/, duration.js, sources.js,
-# drivers-complete.js, and the patch files index.html still loads) and commits
-# that snapshot to main. If CLOUDFLARE_API_TOKEN is set, this job then deploys
-# the password-protected Worker. It does not commit the service-account JSON
-# or the snapshot-refresh/ artifact.
+# Each market refreshes after midnight in its assigned timezone. The checker
+# runs every 30 minutes because India midnight is 18:30 UTC, and GitHub
+# schedules can start late. A successful pull rewrites the live dashboard
+# JavaScript and commits that snapshot to main. Cloudflare then deploys the
+# password-protected Worker from main. It does not commit the service-account
+# JSON or the snapshot-refresh/ artifact.
 on:
   schedule:
-    # 08:00 Asia/Shanghai, every day (GitHub schedules use UTC).
-    - cron: "0 0 * * *"
+    - cron: "0,30 * * * *"
   workflow_dispatch:
     inputs:
       start_date:
@@ -48,10 +47,24 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Choose markets due now
+        id: due
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "manual=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python scripts/market_refresh_due.py > /tmp/due-groups.json
+          python scripts/run_due_refresh.py --plan-only
+
       - name: Install the official Google Analytics MCP server
+        if: steps.due.outputs.due == 'true'
         run: pip install -r scripts/requirements-ga4-refresh.txt
 
-      - name: Refresh snapshot JSON
+      - name: Refresh due markets
+        if: steps.due.outputs.due == 'true'
         env:
           # The GitHub Actions secret must be named GA4_SERVICE_ACCOUNT_JSON
           # and must contain the service account JSON. Do not commit that JSON.
@@ -59,24 +72,31 @@ jobs:
           GA4_START_DATE: ${{ inputs.start_date }}
           GA4_END_DATE: ${{ inputs.end_date }}
           GA4_PROPERTY_IDS: ${{ inputs.property_ids }}
-        run: python scripts/refresh_ga4_snapshot.py --out snapshot-refresh
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.due.outputs.manual }}" = "true" ]; then
+            python scripts/refresh_ga4_snapshot.py --out snapshot-refresh
+            python scripts/refresh_ga4_snapshot.py --from-json snapshot-refresh/ga4-snapshot.json --publish-live
+            exit 0
+          fi
+          python scripts/run_due_refresh.py
 
       - name: Upload snapshot artifact
+        if: steps.due.outputs.due == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ga4-snapshot
           path: snapshot-refresh/ga4-snapshot.json
           if-no-files-found: error
 
-      - name: Publish live snapshot files
-        run: python scripts/refresh_ga4_snapshot.py --from-json snapshot-refresh/ga4-snapshot.json --publish-live
-
       - name: Refresh product page origins
+        if: steps.due.outputs.due == 'true'
         env:
           GA4_SERVICE_ACCOUNT_JSON: ${{ secrets.GA4_SERVICE_ACCOUNT_JSON }}
         run: python scripts/fetch_product_origin.py
 
       - name: Commit live snapshot to main
+        if: steps.due.outputs.due == 'true'
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -92,6 +112,7 @@ jobs:
             drivers-country-extra.js \
             index.html \
             product-origin.js \
+            refresh-state.json \
             chunks \
             delta-*.js
           if git diff --cached --name-only | grep -E '(snapshot-refresh|service.account|service_account|ga4-mcp-|ga4-sa-)'; then
@@ -106,14 +127,3 @@ jobs:
           git fetch origin main
           git pull --rebase origin main
           git push origin HEAD:main
-
-      - name: Deploy password-protected Worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
-            echo "CLOUDFLARE_API_TOKEN is not set. Snapshot files were committed, but the live Worker was not updated."
-            exit 0
-          fi
-          npx wrangler deploy
