@@ -5,7 +5,7 @@
   const input=$("#ask-input"),submit=$("#ask-submit"),form=$("#ask-form"),chips=$("#ask-chips"),context=$("#ask-context"),mode=$("#ask-mode");
   const follow=$("#ask-follow"),followInput=$("#ask-follow-input"),followSubmit=$("#ask-follow-submit");
   const drawer=$("#ask-drawer"),scrim=$("#ask-scrim"),thread=$("#ask-thread"),drawerContext=$("#ask-drawer-context"),fab=$("#ask-fab"),closeBtn=$("#ask-close"),chrome=$("#chrome-stack");
-  let busy=false,chromeHidden=false,lastFocus=null;
+  let busy=false,chromeHidden=false,lastFocus=null,lastContext="";
 
   function fmt(n){return new Intl.NumberFormat("en",{notation:n>=100000?"compact":"standard",maximumFractionDigits:1}).format(Math.round(n||0))}
   function pct(n){return Number.isFinite(n)?Math.abs(n).toFixed(1)+"%":"—"}
@@ -130,7 +130,12 @@
   }
   async function runAsk(question){
     const q=String(question||"").trim();
-    if(!q||busy)return;
+    if(busy)return;
+    if(!q){
+      openDrawer();
+      thread.innerHTML='<p class="ask-status">Type a question about the current dashboard view.</p>';
+      return;
+    }
     if(!host.isReady()){
       openDrawer();
       renderAnswer(q,"Select a domain and data period before asking.","The Ask Box uses the same filters as the dashboard.",true);
@@ -163,6 +168,10 @@
     context.textContent=line;
     drawerContext.textContent=line;
     mode.textContent=(host.endpoint||window.LKK_ASK_ENDPOINT)?"OpenAI + dashboard snapshot":"Dashboard snapshot";
+    if(lastContext&&lastContext!==line&&thread.querySelector(".ask-q")){
+      thread.innerHTML='<p class="ask-status">Filters changed. Ask again to use the current view.</p>';
+    }
+    lastContext=line;
     if(!busy)setBusy(false);
   }
 
