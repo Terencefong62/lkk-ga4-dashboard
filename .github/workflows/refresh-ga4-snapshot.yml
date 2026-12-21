@@ -1,15 +1,16 @@
 name: Refresh GA4 snapshot
 
-# Daily refresh at 08:00 Asia/Shanghai. A successful pull rewrites the live
-# dashboard JavaScript (data.js, chunks/, duration.js, sources.js,
-# drivers-complete.js, and the patch files index.html still loads) and commits
-# that snapshot to main. The commit is pushed with GITHUB_TOKEN, which does not
-# start the Pages workflow, so this job then dispatches that deploy. It does
-# not commit the service-account JSON or the snapshot-refresh/ artifact.
+# Single-timezone markets refresh after local midnight. Markets whose country
+# has more than one timezone stay on the 08:00 Asia/Hong_Kong refresh until a
+# timezone is chosen. The checker runs every 30 minutes because India midnight
+# is 18:30 UTC, and GitHub schedules can start late. A successful pull rewrites
+# the live dashboard JavaScript and commits that snapshot to main. The commit
+# is pushed with GITHUB_TOKEN, which does not start the Pages workflow, so this
+# job then dispatches that deploy. It does not commit the service-account JSON
+# or the snapshot-refresh/ artifact.
 on:
   schedule:
-    # 08:00 Asia/Shanghai, every day (GitHub schedules use UTC).
-    - cron: "0 0 * * *"
+    - cron: "0,30 * * * *"
   workflow_dispatch:
     inputs:
       start_date:
@@ -48,10 +49,24 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Choose markets due now
+        id: due
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            echo "manual=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python scripts/market_refresh_due.py > /tmp/due-groups.json
+          python scripts/run_due_refresh.py --plan-only
+
       - name: Install the official Google Analytics MCP server
+        if: steps.due.outputs.due == 'true'
         run: pip install -r scripts/requirements-ga4-refresh.txt
 
-      - name: Refresh snapshot JSON
+      - name: Refresh due markets
+        if: steps.due.outputs.due == 'true'
         env:
           # The GitHub Actions secret must be named GA4_SERVICE_ACCOUNT_JSON
           # and must contain the service account JSON. Do not commit that JSON.
@@ -59,24 +74,31 @@ jobs:
           GA4_START_DATE: ${{ inputs.start_date }}
           GA4_END_DATE: ${{ inputs.end_date }}
           GA4_PROPERTY_IDS: ${{ inputs.property_ids }}
-        run: python scripts/refresh_ga4_snapshot.py --out snapshot-refresh
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.due.outputs.manual }}" = "true" ]; then
+            python scripts/refresh_ga4_snapshot.py --out snapshot-refresh
+            python scripts/refresh_ga4_snapshot.py --from-json snapshot-refresh/ga4-snapshot.json --publish-live
+            exit 0
+          fi
+          python scripts/run_due_refresh.py
 
       - name: Upload snapshot artifact
+        if: steps.due.outputs.due == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ga4-snapshot
           path: snapshot-refresh/ga4-snapshot.json
           if-no-files-found: error
 
-      - name: Publish live snapshot files
-        run: python scripts/refresh_ga4_snapshot.py --from-json snapshot-refresh/ga4-snapshot.json --publish-live
-
       - name: Refresh product page origins
+        if: steps.due.outputs.due == 'true'
         env:
           GA4_SERVICE_ACCOUNT_JSON: ${{ secrets.GA4_SERVICE_ACCOUNT_JSON }}
         run: python scripts/fetch_product_origin.py
 
       - name: Commit live snapshot to main
+        if: steps.due.outputs.due == 'true'
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -92,6 +114,7 @@ jobs:
             drivers-country-extra.js \
             index.html \
             product-origin.js \
+            refresh-state.json \
             chunks \
             delta-*.js
           if git diff --cached --name-only | grep -E '(snapshot-refresh|service.account|service_account|ga4-mcp-|ga4-sa-)'; then
@@ -108,6 +131,7 @@ jobs:
           git push origin HEAD:main
 
       - name: Publish dashboard to GitHub Pages
+        if: steps.due.outputs.due == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
