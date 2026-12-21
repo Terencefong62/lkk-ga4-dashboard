@@ -1,4 +1,5 @@
 import { ga4Ready, parseOriginOtherRequest, topOtherPages } from "./ga4-origin.js";
+import { handleApi, isApiPath } from "./api.js";
 
 const ALLOWED_ORIGINS = new Set([
   "https://lkk-ga4-dashboard.terencefong622.workers.dev",
@@ -483,14 +484,14 @@ export default {
     if (path === "/images/lkk-logo-corporate.svg") return serveAsset(request, env);
 
     if (!loginConfigured(env)) {
-      if (path === "/ask" || path === "/ask/health" || path === "/origin-other" || path === "/origin-other/health") {
+      if (path === "/ask" || path === "/ask/health" || path === "/origin-other" || path === "/origin-other/health" || isApiPath(path)) {
         return jsonResponse(request, 503, { error: "Login is not configured" });
       }
       return htmlResponse(loginPage({ configured: false }), 503);
     }
 
     if (!(await sessionValid(request, env))) {
-      if (path === "/ask" || path === "/ask/health" || path === "/origin-other" || path === "/origin-other/health") {
+      if (path === "/ask" || path === "/ask/health" || path === "/origin-other" || path === "/origin-other/health" || isApiPath(path)) {
         if (request.method === "OPTIONS") {
           return new Response(null, { status: 204, headers: { ...corsHeaders(request), ...privateHeaders() } });
         }
@@ -505,6 +506,30 @@ export default {
     if (path === "/origin-other" || path === "/origin-other/health") {
       return handleOriginOther(request, env);
     }
+    if (isApiPath(path)) {
+      return handleApi(request, env, jsonResponse);
+    }
     return serveAsset(request, env);
+  },
+  async scheduled(event, env) {
+    if (!env.DB) return;
+    const now = new Date().toISOString();
+    const environment = String(env.ENVIRONMENT || "production");
+    if (environment !== "production") {
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO sync_status (id, environment, last_success_at, last_attempt_at, status, detail) VALUES (1, ?, NULL, ?, ?, ?)",
+      ).bind(environment, now, "skipped", "Scheduled production refresh is disabled outside production.").run();
+      return;
+    }
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO sync_status (id, environment, last_success_at, last_attempt_at, status, detail) VALUES (1, ?, COALESCE((SELECT last_success_at FROM sync_status WHERE id = 1), NULL), ?, ?, ?)",
+    ).bind(
+      environment,
+      now,
+      ga4Ready(env) ? "pending" : "blocked",
+      ga4Ready(env)
+        ? "Hourly sync is configured. GA4 import into D1 still needs an approved production rollout."
+        : "GA4_SERVICE_ACCOUNT_JSON is not set on the Worker.",
+    ).run();
   },
 };

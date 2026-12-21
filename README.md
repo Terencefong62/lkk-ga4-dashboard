@@ -59,6 +59,31 @@ The GitHub push can be run directly:
 sh scripts/publish.sh
 ```
 
+### API and D1
+
+The Worker serves same-origin JSON under `/api/`:
+
+```text
+/api/properties
+/api/overview
+/api/traffic
+/api/products
+/api/recipes
+/api/insights
+/api/sync-status
+```
+
+Frontend requests should use relative paths such as `fetch('/api/overview')`. These routes require the dashboard session.
+
+Local development uses Wrangler and a local D1 database. Preview uses a separate D1 database and a separate login-lock KV namespace. Production uses D1 `lkk-ga4-dashboard`.
+
+Apply the schema locally, then load local test rows only:
+
+```bash
+npx wrangler d1 execute DB --local --file=migrations/0001_init.sql
+npx wrangler d1 execute DB --local --file=scripts/d1_local_seed.sql
+```
+
 `wrangler.toml` keeps the Worker name `lkk-ga4-dashboard`, serves the static dashboard, and sends every request through `cloudflare/ask-worker.js` so login can run first.
 
 If the OpenAI secret is missing, add it in the Cloudflare dashboard under the Worker **Settings → Variables and Secrets**, named `OPENAI_API_KEY`. Optional: `OPENAI_MODEL` (default `gpt-4o-mini`).

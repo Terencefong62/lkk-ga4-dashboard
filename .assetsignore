@@ -8,6 +8,8 @@ wrangler.toml
 README.md
 cloudflare
 scripts
+migrations
+canvases
 .dev.vars
 snapshot-refresh
 node_modules

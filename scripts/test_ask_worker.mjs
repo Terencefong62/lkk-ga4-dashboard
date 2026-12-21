@@ -36,6 +36,28 @@ const env = {
   ASSETS: {
     fetch: async (request) => new Response("asset:" + new URL(request.url).pathname, { status: 200 }),
   },
+  DB: {
+    prepare(sql) {
+      const statement = {
+        bind() {
+          return statement;
+        },
+        async all() {
+          if (sql.includes("FROM properties")) {
+            return { results: [{ host: "hk.lkk.com", label: "Hong Kong", property_id: "377253102", region: "APAC" }] };
+          }
+          if (sql.includes("FROM sync_status")) {
+            return { results: [{ environment: "local", status: "seeded" }] };
+          }
+          return { results: [] };
+        },
+        async run() {
+          return { success: true };
+        },
+      };
+      return statement;
+    },
+  },
 };
 
 function request(path, options = {}) {
@@ -105,6 +127,10 @@ try {
   assert.equal(blockedOther.status, 401);
   assert.equal(blockedOther.body.error, "Sign in required");
 
+  const blockedApi = await readJson(await worker.fetch(request("/api/properties"), env));
+  assert.equal(blockedApi.status, 401);
+  assert.equal(blockedApi.body.error, "Sign in required");
+
   const loginPage = await worker.fetch(request("/login"), env);
   assert.equal(loginPage.status, 200);
   assert.match(await loginPage.text(), /Team password/);
@@ -139,6 +165,19 @@ try {
   assert.equal(dashboard.status, 200);
   assert.equal(await dashboard.text(), "asset:/");
   assert.equal(dashboard.headers.get("Cache-Control"), "private, no-store");
+
+  const apiProperties = await readJson(await worker.fetch(
+    request("/api/properties", { headers: { Cookie: cookie } }),
+    env,
+  ));
+  assert.equal(apiProperties.status, 200);
+  assert.equal(apiProperties.body.properties[0].host, "hk.lkk.com");
+
+  const missingApi = await worker.fetch(
+    request("/api/overview", { headers: { Cookie: cookie, Accept: "text/html" } }),
+    env,
+  );
+  assert.equal(missingApi.status, 400);
 
   const health = await readJson(await worker.fetch(
     request("/ask/health", { headers: { Cookie: cookie, Origin: workerOrigin } }),
