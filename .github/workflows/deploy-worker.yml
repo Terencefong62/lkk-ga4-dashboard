@@ -1,12 +1,12 @@
 name: Deploy dashboard Worker
 
-# GitHub is the source for the dashboard code. A push to main deploys that
-# code to the Cloudflare Worker when CLOUDFLARE_API_TOKEN is set. The team
-# password stays a Worker secret and is not stored in this repository.
+# A push of this branch deploys the dashboard Worker when
+# CLOUDFLARE_API_TOKEN is set. main is not included yet: it does not contain
+# the login code, and a main deploy would replace the live site.
 
 on:
   push:
-    branches: [main]
+    branches: [cursor/ai-ask-box-5198]
   workflow_dispatch:
 
 permissions:

@@ -33,14 +33,18 @@ https://lkk-ga4-dashboard.terencefong622.workers.dev/ask
 
 `OPENAI_API_KEY` is stored as a Cloudflare Worker secret. Do not put the key in this repository, in `ask-config.js`, or in chat.
 
-### Deploy the dashboard
+### Publish a code change
 
-After this branch is available, deploy the Worker from the repo root:
+A commit on this machine is pushed to GitHub and then deployed to the live Worker. Saving a file without committing does not publish it. The password and the OpenAI key stay in Cloudflare and are not part of the commit.
 
 ```bash
-npx wrangler login
-npx wrangler secret put DASHBOARD_PASSWORD
-npx wrangler deploy
+git commit -m "Describe the change"
+```
+
+The same two steps can be run directly:
+
+```bash
+sh scripts/publish.sh
 ```
 
 `wrangler.toml` keeps the Worker name `lkk-ga4-dashboard`, serves the static dashboard, and sends every request through `cloudflare/ask-worker.js` so login can run first.
