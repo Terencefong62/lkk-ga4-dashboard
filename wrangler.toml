@@ -8,9 +8,33 @@ directory = "."
 binding = "ASSETS"
 run_worker_first = true
 
+[vars]
+ENVIRONMENT = "production"
+
+[triggers]
+crons = [ "0 * * * *" ]
+
 [secrets]
 required = [ "DASHBOARD_PASSWORD" ]
 
 [[kv_namespaces]]
 binding = "LOGIN_LOCKS"
 id = "04b1809f5c1c4ca5a1d584dbe347975b"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lkk-ga4-dashboard"
+database_id = "8a776225-86d9-4930-8b43-fbe02d96382e"
+migrations_dir = "migrations"
+
+[previews.vars]
+ENVIRONMENT = "preview"
+
+[[previews.kv_namespaces]]
+binding = "LOGIN_LOCKS"
+id = "2bcd61a7709649bb8d4619449f90931d"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "lkk-ga4-dashboard-preview"
+database_id = "dada50a3-b947-4920-94df-9026d784342e"
