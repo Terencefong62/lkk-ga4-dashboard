@@ -3,9 +3,12 @@
 .gitignore
 .assetsignore
 .wrangler
+.cursor
 wrangler.toml
+README.md
 cloudflare
 scripts
+.dev.vars
 snapshot-refresh
 node_modules
 __pycache__

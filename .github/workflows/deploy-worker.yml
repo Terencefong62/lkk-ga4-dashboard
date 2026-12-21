@@ -1,0 +1,35 @@
+name: Deploy dashboard Worker
+
+# GitHub is the source for the dashboard code. A push to main deploys that
+# code to the Cloudflare Worker when CLOUDFLARE_API_TOKEN is set. The team
+# password stays a Worker secret and is not stored in this repository.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dashboard
+        uses: actions/checkout@v4
+
+      - name: Deploy password-protected Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
+            echo "CLOUDFLARE_API_TOKEN is not set. GitHub was updated, but the live Worker was not."
+            exit 0
+          fi
+          npx wrangler deploy

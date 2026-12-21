@@ -12,5 +12,6 @@ ga4-mcp-*.json
 # Local OpenAI credentials for the Ask Box proxy.
 .env
 .env.*
+.dev.vars
 .wrangler/
 node_modules/

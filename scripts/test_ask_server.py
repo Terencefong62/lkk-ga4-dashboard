@@ -37,6 +37,8 @@ class AskServerTest(unittest.TestCase):
         os.environ["OPENAI_API_KEY"] = "test-key"
         os.environ["OPENAI_API_BASE"] = "http://127.0.0.1:8799/v1"
         os.environ["LKK_ASK_PORT"] = "18080"
+        os.environ.pop("DASHBOARD_PASSWORD", None)
+        os.environ.pop("DASHBOARD_SESSION_SECRET", None)
         import importlib
         import ask_openai
         import ask_server

@@ -103,7 +103,7 @@
 <main class="shell">
   <header class="topbar">
     <div class="brand"><img class="brand-mark" src="./images/lkk-logo-corporate.svg" alt="Lee Kum Kee" width="61" height="46"><div><h1>Website Performance</h1><div class="eyebrow">Lee Kum Kee websites · Google Analytics 4</div></div></div>
-    <div class="live-stack"><div class="live"><span class="dot"></span><strong>GA4 connected</strong><span class="live-sep" aria-hidden="true">·</span><label class="filter-toggle"><input id="bot-filter" type="checkbox" role="switch" checked aria-checked="true" aria-describedby="bot-filter-label"><span class="switch" aria-hidden="true"></span><span id="bot-filter-label">Bot-like and spam traffic filtered</span></label><span class="live-sep" aria-hidden="true">·</span><a class="remarks-link" href="#remarks">see Remarks</a></div><div class="sub" id="refreshed-at"></div></div>
+    <div class="live-stack"><div class="live"><span class="dot"></span><strong>GA4 connected</strong><span class="live-sep" aria-hidden="true">·</span><label class="filter-toggle"><input id="bot-filter" type="checkbox" role="switch" checked aria-checked="true" aria-describedby="bot-filter-label"><span class="switch" aria-hidden="true"></span><span id="bot-filter-label">Bot-like and spam traffic filtered</span></label><span class="live-sep" aria-hidden="true">·</span><a class="remarks-link" href="#remarks">see Remarks</a><span class="live-sep" aria-hidden="true">·</span><a class="remarks-link" href="/logout">Sign out</a></div><div class="sub" id="refreshed-at"></div></div>
   </header>
 
   <div class="chrome-stack" id="chrome-stack">
@@ -1256,7 +1256,7 @@
   };
   const sync=new Date(D.refreshedAt).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:D.timezone});$("#stamp").title="Data synced "+sync;$("#footer-sync").textContent="Last GA4 sync: "+sync+" HKT";$("#remarks-window").textContent=longDate(D.dataStart)+" – "+longDate(D.dataEnd);syncDates();render();
 </script>
-<script src="./ask-config.js?v=202612211300-ask"></script>
-<script src="./ask.js?v=202612211300-ask"></script>
+<script src="./ask-config.js?v=202612211340-login"></script>
+<script src="./ask.js?v=202612211340-login"></script>
 </body>
 </html>

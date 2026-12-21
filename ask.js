@@ -94,9 +94,14 @@
   function localHost(){
     return location.hostname==="127.0.0.1"||location.hostname==="localhost";
   }
+  function hostedDashboard(){
+    return location.hostname.endsWith(".workers.dev")||location.hostname.endsWith(".workers.dev.");
+  }
   function askEndpoint(){
-    if(localHost())return location.origin.replace(/\/$/,"")+"/ask";
-    return host.endpoint||window.LKK_ASK_ENDPOINT||"";
+    if(localHost()||hostedDashboard())return location.origin.replace(/\/$/,"")+"/ask";
+    const endpoint=host.endpoint||window.LKK_ASK_ENDPOINT||"";
+    if(endpoint.startsWith("/"))return location.origin.replace(/\/$/,"")+endpoint;
+    return endpoint;
   }
   function healthUrl(endpoint){
     return String(endpoint||"").replace(/\/ask\/?$/,"/ask/health");

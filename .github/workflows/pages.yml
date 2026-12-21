@@ -1,36 +1,14 @@
-name: Deploy dashboard to GitHub Pages
+name: GitHub Pages disabled
+
+# The dashboard is served by the Cloudflare Worker behind a team password.
+# GitHub Pages is no longer used, because a public Pages site would bypass login.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  disabled:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out dashboard
-        uses: actions/checkout@v4
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - name: Upload static site
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: .
-      - name: Deploy to Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Explain that Pages is disabled
+        run: echo "GitHub Pages is disabled. Deploy the Cloudflare Worker instead."

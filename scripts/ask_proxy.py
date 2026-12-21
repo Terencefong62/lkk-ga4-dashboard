@@ -23,7 +23,7 @@ PORT = int(os.environ.get("LKK_ASK_PORT", "8787"))
 ALLOWED_ORIGINS = {
     "http://127.0.0.1:8080",
     "http://localhost:8080",
-    "https://terencefong62.github.io",
+    "https://lkk-ga4-dashboard.terencefong622.workers.dev",
 }
 
 

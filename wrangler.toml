@@ -6,4 +6,11 @@ workers_dev = true
 [assets]
 directory = "."
 binding = "ASSETS"
-run_worker_first = [ "/ask", "/ask/*" ]
+run_worker_first = true
+
+[secrets]
+required = [ "DASHBOARD_PASSWORD" ]
+
+[[kv_namespaces]]
+binding = "LOGIN_LOCKS"
+id = "04b1809f5c1c4ca5a1d584dbe347975b"
