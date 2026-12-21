@@ -303,6 +303,49 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(merged["data"]["content"]["usa.lkk.com"]["product"]["records"], [[245, 0, 4]])
         with self.assertRaises(refresh.RefreshError):
             refresh.merge_live(published, {**snapshot, "series": {"spam.example": snapshot["series"]["spam.example"]}}, catalog)
+        shared = {
+            **snapshot,
+            "domains": snapshot["domains"]
+            + [
+                {"host": "au.lkk.com", "label": "Australia"},
+                {"host": "nz.lkk.com", "label": "New Zealand"},
+            ],
+            "series": {
+                **snapshot["series"],
+                "au.lkk.com": [{"date": "2026-11-04", "sessions": 7, "users": 6, "views": 8}],
+                "nz.lkk.com": [{"date": "2026-11-04", "sessions": 3, "users": 2, "views": 4}],
+            },
+            "sources": {
+                **snapshot["sources"],
+                "au.lkk.com": {"sources": ["google / organic"], "records": [[307, 0, 7, 6, 8, 40]]},
+                "nz.lkk.com": {"sources": ["google / organic"], "records": [[307, 0, 3, 2, 4, 20]]},
+            },
+        }
+        published_shared = {
+            **published,
+            "data": {
+                **published["data"],
+                "domains": published["data"]["domains"]
+                + [
+                    {"host": "au.lkk.com", "label": "Australia"},
+                    {"host": "nz.lkk.com", "label": "New Zealand"},
+                ],
+                "series": {
+                    **published["data"]["series"],
+                    "au.lkk.com": [{"date": "2026-09-03", "sessions": 1, "users": 1, "views": 1}],
+                    "nz.lkk.com": [{"date": "2026-09-03", "sessions": 1, "users": 1, "views": 1}],
+                },
+            },
+        }
+        shared_catalog = {
+            **catalog,
+            "au.lkk.com": {"key": "au.lkk.com", "host": "au.lkk.com", "propertyId": "370583564"},
+            "nz.lkk.com": {"key": "nz.lkk.com", "host": "nz.lkk.com", "propertyId": "370583564"},
+        }
+        only_nz = refresh.merge_live(published_shared, shared, shared_catalog, {"nz.lkk.com"})
+        self.assertEqual(only_nz["refreshedKeys"], ["nz.lkk.com"])
+        self.assertEqual(only_nz["data"]["series"]["nz.lkk.com"][-1]["sessions"], 3)
+        self.assertEqual(only_nz["data"]["series"]["au.lkk.com"][-1]["sessions"], 1)
 
     def test_publish_refuses_credential_material_and_live_json_path(self):
         with self.assertRaises(refresh.RefreshError):
