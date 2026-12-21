@@ -1256,9 +1256,7 @@
   };
   const sync=new Date(D.refreshedAt).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:D.timezone});$("#stamp").title="Data synced "+sync;$("#footer-sync").textContent="Last GA4 sync: "+sync+" HKT";$("#remarks-window").textContent=longDate(D.dataStart)+" – "+longDate(D.dataEnd);syncDates();render();
 </script>
-<script>
-  window.LKK_ASK_ENDPOINT=window.LKK_ASK_ENDPOINT||"";
-</script>
-<script src="./ask.js?v=202612211142-ask"></script>
+<script src="./ask-config.js?v=202612211225-ask"></script>
+<script src="./ask.js?v=202612211225-ask"></script>
 </body>
 </html>

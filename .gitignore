@@ -8,3 +8,7 @@ __pycache__/
 *service_account*.json
 ga4-sa-*.json
 ga4-mcp-*.json
+
+# Local OpenAI credentials for the Ask Box proxy.
+.env
+.env.*

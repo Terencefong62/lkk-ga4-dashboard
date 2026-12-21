@@ -5,7 +5,7 @@
   const input=$("#ask-input"),submit=$("#ask-submit"),form=$("#ask-form"),chips=$("#ask-chips"),context=$("#ask-context"),mode=$("#ask-mode");
   const follow=$("#ask-follow"),followInput=$("#ask-follow-input"),followSubmit=$("#ask-follow-submit");
   const drawer=$("#ask-drawer"),scrim=$("#ask-scrim"),thread=$("#ask-thread"),drawerContext=$("#ask-drawer-context"),fab=$("#ask-fab"),closeBtn=$("#ask-close"),chrome=$("#chrome-stack");
-  let busy=false,chromeHidden=false,lastFocus=null,lastContext="";
+  let busy=false,chromeHidden=false,lastFocus=null,lastContext="",openaiReady=false;
 
   function fmt(n){return new Intl.NumberFormat("en",{notation:n>=100000?"compact":"standard",maximumFractionDigits:1}).format(Math.round(n||0))}
   function pct(n){return Number.isFinite(n)?Math.abs(n).toFixed(1)+"%":"—"}
@@ -91,9 +91,33 @@
     lines.push("Based on the current dashboard view: "+snap.domain+" · "+snap.periodLabel+" · "+snap.metricLabel+" · "+(snap.botFilterOn?"bot filter on":"bot filter off")+".");
     return lines.join("\n\n");
   }
+  function localHost(){
+    return location.hostname==="127.0.0.1"||location.hostname==="localhost";
+  }
+  function askEndpoint(){
+    const configured=host.endpoint||window.LKK_ASK_ENDPOINT||"";
+    if(configured)return configured;
+    if(localHost())return location.origin.replace(/\/$/,"")+"/ask";
+    return "";
+  }
+  function healthUrl(endpoint){
+    return String(endpoint||"").replace(/\/ask\/?$/,"/ask/health");
+  }
+  async function probeOpenAI(){
+    const endpoint=askEndpoint();
+    if(!endpoint){openaiReady=false;syncAsk();return}
+    try{
+      const res=await fetch(healthUrl(endpoint),{method:"GET"});
+      const data=res.ok?await res.json():{};
+      openaiReady=!!data.openai;
+    }catch(err){
+      openaiReady=false;
+    }
+    syncAsk();
+  }
   async function askOpenAI(question,snap){
-    const endpoint=host.endpoint||window.LKK_ASK_ENDPOINT||"";
-    if(!endpoint)return null;
+    const endpoint=askEndpoint();
+    if(!endpoint||!openaiReady)return null;
     const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question,context:snap})});
     if(!res.ok)throw new Error("Ask service returned "+res.status);
     const data=await res.json();
@@ -148,13 +172,14 @@
     thread.innerHTML='<p class="ask-q">'+esc(q)+'</p><p class="ask-status">Reading the current dashboard view…</p>';
     setBusy(true);
     try{
-      let answer=null,source="Dashboard snapshot · OpenAI proxy is not connected, so this reply uses the figures on this page.";
+      if(askEndpoint()&&!openaiReady)await probeOpenAI();
+      let answer=null,source="Dashboard snapshot · OpenAI is not connected, so this reply uses the figures on this page.";
       try{
         answer=await askOpenAI(q,snap);
         if(answer)source="OpenAI · grounded in the current dashboard view: "+snap.domain+" · "+snap.periodLabel+" · "+snap.metricLabel+".";
       }catch(err){
         answer=localAnswer(q,snap);
-        source="OpenAI proxy unavailable. This reply uses the current dashboard snapshot instead.";
+        source="OpenAI is unavailable. This reply uses the current dashboard snapshot instead.";
       }
       if(!answer)answer=localAnswer(q,snap);
       renderAnswer(q,answer,source,false);
@@ -167,7 +192,7 @@
     input.placeholder=ready?"Why did sessions change in this period?":"Select a domain and data period to ask";
     context.textContent=line;
     drawerContext.textContent=line;
-    mode.textContent=(host.endpoint||window.LKK_ASK_ENDPOINT)?"OpenAI + dashboard snapshot":"Dashboard snapshot";
+    mode.textContent=openaiReady?"OpenAI + dashboard snapshot":"Dashboard snapshot";
     if(lastContext&&lastContext!==line&&thread.querySelector(".ask-q")){
       thread.innerHTML='<p class="ask-status">Filters changed. Ask again to use the current view.</p>';
     }
@@ -192,4 +217,5 @@
   window.LKKAskChrome=hide=>{chromeHidden=!!hide;syncFab()};
   syncAsk();
   syncFab();
+  probeOpenAI();
 })();
