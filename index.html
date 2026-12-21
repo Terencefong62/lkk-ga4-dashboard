@@ -1203,10 +1203,11 @@
   });
   (function pinToolbar(){
     const bar=document.querySelector("#chrome-stack")||document.querySelector(".toolbar");if(!bar)return;
+    const toolbar=document.querySelector(".toolbar");
     let last=window.scrollY,hidden=false;
     const setHidden=hide=>{if(hide===hidden)return;hidden=hide;bar.classList.toggle("is-hidden",hide);if(window.LKKAskChrome)window.LKKAskChrome(hide)};
     window.addEventListener("scroll",()=>{
-      const y=window.scrollY,delta=y-last,using=bar.contains(document.activeElement);
+      const y=window.scrollY,delta=y-last,using=toolbar&&toolbar.contains(document.activeElement);
       if(y<48||using)setHidden(false);
       else if(delta>8)setHidden(true);
       else if(delta<-8)setHidden(false);

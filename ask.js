@@ -176,9 +176,7 @@
   closeBtn.addEventListener("click",closeDrawer);
   scrim.addEventListener("click",closeDrawer);
   fab.addEventListener("click",()=>{
-    if(!chromeHidden)input.focus();
     openDrawer();
-    if(host.isReady())followInput.focus();
   });
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!drawer.hidden)closeDrawer()});
   window.LKKAskSync=syncAsk;
