@@ -1,11 +1,11 @@
 name: Refresh GA4 snapshot
 
-# Each market refreshes after midnight in its assigned timezone. The checker
-# runs every 30 minutes because India midnight is 18:30 UTC, and GitHub
-# schedules can start late. A successful pull rewrites the live dashboard
-# JavaScript and commits that snapshot to main. Cloudflare then deploys the
-# password-protected Worker from main. It does not commit the service-account
-# JSON or the snapshot-refresh/ artifact.
+# Each market refreshes once a day during the 12:00 AM local hour. The checker
+# runs every 30 minutes because India midnight is 18:30 UTC. A market is pulled
+# only if that local hour is still 12 AM and it has not already refreshed for
+# that local date. A successful pull rewrites the live dashboard JavaScript and
+# commits that snapshot to main. It does not commit the service-account JSON
+# or the snapshot-refresh/ artifact.
 on:
   schedule:
     - cron: "0,30 * * * *"
