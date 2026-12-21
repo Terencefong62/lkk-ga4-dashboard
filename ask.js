@@ -95,10 +95,8 @@
     return location.hostname==="127.0.0.1"||location.hostname==="localhost";
   }
   function askEndpoint(){
-    const configured=host.endpoint||window.LKK_ASK_ENDPOINT||"";
-    if(configured)return configured;
     if(localHost())return location.origin.replace(/\/$/,"")+"/ask";
-    return "";
+    return host.endpoint||window.LKK_ASK_ENDPOINT||"";
   }
   function healthUrl(endpoint){
     return String(endpoint||"").replace(/\/ask\/?$/,"/ask/health");

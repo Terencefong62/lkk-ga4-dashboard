@@ -1,0 +1,16 @@
+.git
+.github
+.gitignore
+.assetsignore
+.wrangler
+wrangler.toml
+cloudflare
+scripts
+snapshot-refresh
+node_modules
+__pycache__
+*.pyc
+.env
+.env.*
+*service-account*.json
+*service_account*.json
