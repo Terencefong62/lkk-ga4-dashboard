@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Choose which markets are due for a GA4 refresh.
 
-Single-timezone markets refresh after local midnight. Markets whose country
-has more than one timezone stay on the 08:00 Asia/Hong_Kong refresh until a
-timezone is chosen. The state file records the local date of the last
-successful refresh so a delayed scheduler can catch up without pulling twice.
+Each catalog market refreshes after midnight in its assigned timezone. The
+state file records the local date of the last successful refresh so a delayed
+scheduler can catch up without pulling twice. Australia and New Zealand share
+one GA4 property, so each market is still selected on its own local date.
 """
 
 from __future__ import annotations

@@ -903,12 +903,19 @@ def trim_adjustments(adjustments: dict, key: str, start: str, end: str) -> None:
         adjustments.pop(key, None)
 
 
-def merge_live(published: dict, snapshot: dict, catalog: dict[str, dict]) -> dict:
+def merge_live(
+    published: dict,
+    snapshot: dict,
+    catalog: dict[str, dict],
+    only_keys: set[str] | None = None,
+) -> dict:
     """Overlay catalog markets from a GA4 pull onto the published snapshot.
 
     Markets the service account cannot read keep their previous series, duration,
     sources, drivers, content, and bot adjustments. Junk hostnames that are not
-    in the domain catalog are ignored.
+    in the domain catalog are ignored. only_keys limits the overlay to the
+    markets that are due, which matters when Australia and New Zealand share
+    one GA4 property and refresh at different local midnights.
     """
     data = published.get("data") or {}
     if not data.get("domains") or not data.get("series"):
@@ -924,7 +931,11 @@ def merge_live(published: dict, snapshot: dict, catalog: dict[str, dict]) -> dic
     merged_base = _parse_day(merged_start)
     known = catalog_keys(catalog)
     fresh_series = snapshot.get("series") or {}
-    refreshed = sorted(key for key in fresh_series if key in known and fresh_series.get(key))
+    refreshed = sorted(
+        key
+        for key in fresh_series
+        if key in known and fresh_series.get(key) and (only_keys is None or key in only_keys)
+    )
     if not refreshed:
         raise RefreshError(
             "No catalog markets were present in the GA4 snapshot. "
@@ -1216,12 +1227,17 @@ def verify_published(repo_root: Path, bundle: dict) -> None:
             raise RefreshError(f"index.html no longer references {name}.")
 
 
-def publish_live(repo_root: Path, snapshot: dict, catalog: dict[str, dict]) -> dict:
+def publish_live(
+    repo_root: Path,
+    snapshot: dict,
+    catalog: dict[str, dict],
+    only_keys: set[str] | None = None,
+) -> dict:
     assert_no_credentials(snapshot)
     assert_snapshot_usable(snapshot)
     published = load_published_snapshot(repo_root)
     before = len((published.get("data") or {}).get("domains") or [])
-    bundle = merge_live(published, snapshot, catalog)
+    bundle = merge_live(published, snapshot, catalog, only_keys)
     after = len(bundle["data"]["domains"])
     if after < before:
         raise RefreshError(
@@ -1278,6 +1294,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Rewrite the live dashboard JavaScript from this snapshot.",
     )
+    parser.add_argument(
+        "--keys",
+        default="",
+        help="Comma-separated catalog keys to publish. Blank publishes every market in the snapshot.",
+    )
     return parser.parse_args(argv)
 
 
@@ -1310,7 +1331,8 @@ def main(argv: list[str] | None = None) -> None:
             snapshot = asyncio.run(refresh(info, start, end, only, catalog))
         write_snapshot(out_dir, snapshot)
     if args.publish_live:
-        publish_live(REPO_ROOT, snapshot, catalog)
+        only_keys = {part.strip() for part in args.keys.split(",") if part.strip()} or None
+        publish_live(REPO_ROOT, snapshot, catalog, only_keys)
 
 
 if __name__ == "__main__":

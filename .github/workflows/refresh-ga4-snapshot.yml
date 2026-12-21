@@ -1,13 +1,12 @@
 name: Refresh GA4 snapshot
 
-# Single-timezone markets refresh after local midnight. Markets whose country
-# has more than one timezone stay on the 08:00 Asia/Hong_Kong refresh until a
-# timezone is chosen. The checker runs every 30 minutes because India midnight
-# is 18:30 UTC, and GitHub schedules can start late. A successful pull rewrites
-# the live dashboard JavaScript and commits that snapshot to main. The commit
-# is pushed with GITHUB_TOKEN, which does not start the Pages workflow, so this
-# job then dispatches that deploy. It does not commit the service-account JSON
-# or the snapshot-refresh/ artifact.
+# Each market refreshes after midnight in its assigned timezone. The checker
+# runs every 30 minutes because India midnight is 18:30 UTC, and GitHub
+# schedules can start late. A successful pull rewrites the live dashboard
+# JavaScript and commits that snapshot to main. The commit is pushed with
+# GITHUB_TOKEN, which does not start the Pages workflow, so this job then
+# dispatches that deploy. It does not commit the service-account JSON or the
+# snapshot-refresh/ artifact.
 on:
   schedule:
     - cron: "0,30 * * * *"

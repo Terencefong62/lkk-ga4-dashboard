@@ -11,7 +11,7 @@
     "host": "usa.lkk.com",
     "label": "United States",
     "propertyId": "398685110",
-    "refresh": "awaiting-timezone"
+    "timeZone": "America/Los_Angeles"
   },
   {
     "key": "malaysia.lkk.com",
@@ -25,7 +25,7 @@
     "host": "ca.lkk.com",
     "label": "Canada",
     "propertyId": "370921236",
-    "refresh": "awaiting-timezone"
+    "timeZone": "America/Vancouver"
   },
   {
     "key": "tw.lkk.com",
@@ -39,7 +39,7 @@
     "host": "au.lkk.com",
     "label": "Australia",
     "propertyId": "370583564",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Australia/Melbourne"
   },
   {
     "key": "sg.lkk.com",
@@ -60,28 +60,28 @@
     "host": "csa.lkk.com",
     "label": "Central & South America",
     "propertyId": "365051596",
-    "refresh": "awaiting-timezone"
+    "timeZone": "America/Los_Angeles"
   },
   {
     "key": "id.lkk.com",
     "host": "id.lkk.com",
     "label": "Indonesia",
     "propertyId": "365064368",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Asia/Jakarta"
   },
   {
     "key": "eu.lkk.com",
     "host": "eu.lkk.com",
     "label": "Europe",
     "propertyId": "365568280",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Europe/London"
   },
   {
     "key": "nz.lkk.com",
     "host": "nz.lkk.com",
     "label": "New Zealand",
     "propertyId": "370583564",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Pacific/Auckland"
   },
   {
     "key": "jp.lkk.com",
@@ -116,7 +116,7 @@
     "host": "corporate.lkk.com",
     "label": "Corporate Site",
     "propertyId": "363074114",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Asia/Hong_Kong"
   },
   {
     "key": "gawa:259299200",
@@ -180,7 +180,7 @@
     "label": "Global — Professional",
     "propertyId": "359143969",
     "propertyName": "LKK - Professional - GA4",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Asia/Hong_Kong"
   },
   {
     "key": "gawa:359148543",
@@ -196,7 +196,7 @@
     "label": "Spain",
     "propertyId": "359149333",
     "propertyName": "LKK - ES - GA4",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Europe/Madrid"
   },
   {
     "key": "gawa:359151329",
@@ -220,7 +220,7 @@
     "label": "France",
     "propertyId": "359359758",
     "propertyName": "LKK - France - GA4",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Europe/Paris"
   },
   {
     "key": "gawa:435274171",
@@ -244,6 +244,6 @@
     "label": "Portugal",
     "propertyId": "507647134",
     "propertyName": "pt.lkk.com",
-    "refresh": "awaiting-timezone"
+    "timeZone": "Europe/Lisbon"
   }
 ]

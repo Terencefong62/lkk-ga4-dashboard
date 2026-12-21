@@ -58,6 +58,8 @@ def main() -> None:
                 "--from-json",
                 "snapshot-refresh/ga4-snapshot.json",
                 "--publish-live",
+                "--keys",
+                ",".join(group["keys"]),
             ],
             cwd=ROOT,
         )
