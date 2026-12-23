@@ -11,6 +11,42 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SNAPSHOT_PATH = ROOT / "snapshot-refresh" / "ga4-snapshot.json"
+
+
+def load_snapshot(path: Path = SNAPSHOT_PATH) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def successful_stamps(group: dict, snapshot: dict) -> tuple[dict[str, str], list[str]]:
+    """Return stamps for markets that actually have refreshed series, plus failures."""
+    series = snapshot.get("series") or {}
+    failed = []
+    stamps = {}
+    for key in group.get("keys") or []:
+        points = series.get(key)
+        if points:
+            if key in (group.get("stamps") or {}):
+                stamps[key] = group["stamps"][key]
+        else:
+            failed.append(key)
+    return stamps, failed
+
+
+def report_group_errors(group: dict, snapshot: dict, failed: list[str]) -> None:
+    errors = snapshot.get("propertyErrors") or []
+    for item in errors:
+        message = item.get("error") if isinstance(item, dict) else item
+        if message:
+            print(message, flush=True)
+    if failed:
+        print(
+            "These markets were not refreshed and keep their last known data: "
+            + ", ".join(failed),
+            flush=True,
+        )
+        requested = ", ".join(group.get("keys") or [])
+        print(f"Requested markets: {requested}.", flush=True)
 
 
 def main() -> None:
@@ -30,27 +66,51 @@ def main() -> None:
     if not groups:
         print("No markets due.")
         return
+    any_failed = False
+    any_refreshed = False
     for group in groups:
         ids = ",".join(group["propertyIds"])
         print(
             f"Refreshing {', '.join(group['keys'])} for {group['start']} to {group['end']}.",
             flush=True,
         )
-        subprocess.check_call(
-            [
-                sys.executable,
-                "scripts/refresh_ga4_snapshot.py",
-                "--out",
-                "snapshot-refresh",
-                "--start",
-                group["start"],
-                "--end",
-                group["end"],
-                "--property-ids",
-                ids,
-            ],
-            cwd=ROOT,
-        )
+        try:
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    "scripts/refresh_ga4_snapshot.py",
+                    "--out",
+                    "snapshot-refresh",
+                    "--start",
+                    group["start"],
+                    "--end",
+                    group["end"],
+                    "--property-ids",
+                    ids,
+                ],
+                cwd=ROOT,
+            )
+        except subprocess.CalledProcessError:
+            any_failed = True
+            print(
+                "Refresh failed for "
+                + ", ".join(group["keys"])
+                + ". Last known data is unchanged.",
+                flush=True,
+            )
+            continue
+        snapshot = load_snapshot()
+        stamps, failed = successful_stamps(group, snapshot)
+        report_group_errors(group, snapshot, failed)
+        if failed:
+            any_failed = True
+        if not stamps:
+            print(
+                "No requested markets in this group produced series. "
+                "Last known data is unchanged.",
+                flush=True,
+            )
+            continue
         subprocess.check_call(
             [
                 sys.executable,
@@ -59,7 +119,7 @@ def main() -> None:
                 "snapshot-refresh/ga4-snapshot.json",
                 "--publish-live",
                 "--keys",
-                ",".join(group["keys"]),
+                ",".join(sorted(stamps)),
             ],
             cwd=ROOT,
         )
@@ -68,9 +128,19 @@ def main() -> None:
                 sys.executable,
                 "scripts/market_refresh_due.py",
                 "--mark",
-                json.dumps(group["stamps"]),
+                json.dumps(stamps),
             ],
             cwd=ROOT,
+        )
+        any_refreshed = True
+        print("Marked refreshed: " + ", ".join(sorted(stamps)) + ".", flush=True)
+    if not any_refreshed:
+        raise SystemExit("No due markets could be refreshed.")
+    if any_failed:
+        print(
+            "Some markets failed. Successful markets were published; "
+            "failed markets were not marked refreshed.",
+            flush=True,
         )
 
 

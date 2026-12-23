@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the GA4 refresh script that do not call Google or need a key."""
 
+import asyncio
 import datetime as dt
 import importlib.util
 import json
@@ -192,6 +193,9 @@ class RefreshTests(unittest.TestCase):
         ]
         chosen = refresh.properties_from_summaries(summaries, {"22"})
         self.assertEqual(chosen, [{"propertyId": "22", "displayName": "Japan"}])
+        mixed = refresh.properties_from_summaries(summaries, {"22", "99"})
+        self.assertEqual(mixed, [{"propertyId": "22", "displayName": "Japan"}])
+        self.assertEqual(refresh.inaccessible_property_ids(summaries, {"22", "99"}), ["99"])
         with self.assertRaises(refresh.RefreshError):
             refresh.properties_from_summaries(summaries, {"99"})
 
@@ -458,6 +462,292 @@ class RefreshTests(unittest.TestCase):
         self.assertNotIn(" local · ", html)
         self.assertNotIn("5 Nov 2026, 3:26 PM", html)
         self.assertNotIn("Date.now(", html)
+
+    def test_catalog_keeps_explicit_keys_only(self):
+        catalog = refresh.load_catalog()
+        raw = json.loads((ROOT / "scripts" / "ga4_domain_catalog.json").read_text(encoding="utf-8"))
+        explicit = {entry["key"] for entry in raw}
+        self.assertEqual(set(catalog), explicit)
+        self.assertNotIn("gawa:365064368", catalog)
+        self.assertNotIn("gawa:368579958", catalog)
+        self.assertNotIn("gawa:370583564", catalog)
+        self.assertNotIn("gawa:377253102", catalog)
+        self.assertIn("gawa:259299200", catalog)
+        self.assertEqual(catalog["gawa:259299200"]["key"], "gawa:259299200")
+
+    def test_host_keyed_markets_emit_hostname_series(self):
+        catalog = refresh.load_catalog()
+        self.assertEqual(refresh.series_key("id.lkk.com", "365064368", catalog), "id.lkk.com")
+        self.assertEqual(refresh.series_key("ID.LKK.com", "365064368", catalog), "id.lkk.com")
+        self.assertEqual(refresh.series_key("vn.lkk.com", "368579958", catalog), "vn.lkk.com")
+        self.assertEqual(refresh.series_key("au.lkk.com", "370583564", catalog), "au.lkk.com")
+        self.assertEqual(refresh.series_key("nz.lkk.com", "370583564", catalog), "nz.lkk.com")
+        collected = {"series": {}, "sources": {}, "drivers": {}, "content": {}, "hosts": {}}
+        metrics = [10, 8, 25, 12.5]
+        refresh.accumulate(collected, "365064368", "daily", [row(["20260102", "id.lkk.com"], metrics)], catalog)
+        refresh.accumulate(collected, "368579958", "daily", [row(["20260102", "vn.lkk.com"], metrics)], catalog)
+        refresh.accumulate(collected, "370583564", "daily", [row(["20260102", "au.lkk.com"], metrics)], catalog)
+        refresh.accumulate(
+            collected,
+            "370583564",
+            "daily",
+            [row(["20260102", "nz.lkk.com"], [4, 3, 6, 9.0])],
+            catalog,
+        )
+        snapshot = refresh.finalize_snapshot(
+            collected,
+            start="2026-01-01",
+            end="2026-01-02",
+            properties=[
+                {"propertyId": "365064368", "displayName": "Indonesia"},
+                {"propertyId": "368579958", "displayName": "Vietnam"},
+                {"propertyId": "370583564", "displayName": "Australia and New Zealand"},
+            ],
+            catalog=catalog,
+            refreshed_at="2026-11-05T12:00:00+08:00",
+        )
+        self.assertEqual(sorted(snapshot["series"]), ["au.lkk.com", "id.lkk.com", "nz.lkk.com", "vn.lkk.com"])
+        self.assertEqual(snapshot["series"]["id.lkk.com"][0]["sessions"], 10)
+        self.assertEqual(snapshot["series"]["vn.lkk.com"][0]["sessions"], 10)
+        self.assertEqual(snapshot["series"]["au.lkk.com"][0]["sessions"], 10)
+        self.assertEqual(snapshot["series"]["nz.lkk.com"][0]["sessions"], 4)
+        self.assertNotIn("gawa:365064368", snapshot["series"])
+        self.assertNotIn("gawa:368579958", snapshot["series"])
+        self.assertNotIn("gawa:370583564", snapshot["series"])
+        keys = {refresh.domain_key(domain) for domain in snapshot["domains"]}
+        self.assertEqual(keys, {"au.lkk.com", "id.lkk.com", "nz.lkk.com", "vn.lkk.com"})
+
+    def test_property_keyed_markets_remain_property_based(self):
+        catalog = refresh.load_catalog()
+        self.assertEqual(refresh.series_key("shopuk.lkk.com", "259299200", catalog), "gawa:259299200")
+        self.assertEqual(refresh.series_key("uk.lkk.com", "274757322", catalog), "gawa:274757322")
+        self.assertEqual(refresh.series_key("www.lkkprofessional.com", "359143969", catalog), "gawa:359143969")
+        collected = {"series": {}, "sources": {}, "drivers": {}, "content": {}, "hosts": {}}
+        refresh.accumulate(
+            collected,
+            "259299200",
+            "daily",
+            [row(["20260102", "shopuk.lkk.com"], [10, 8, 25, 12.5])],
+            catalog,
+        )
+        snapshot = refresh.finalize_snapshot(
+            collected,
+            start="2026-01-01",
+            end="2026-01-02",
+            properties=[{"propertyId": "259299200", "displayName": "LKK - Shopify - GA4"}],
+            catalog=catalog,
+            refreshed_at="2026-11-05T12:00:00+08:00",
+        )
+        self.assertEqual(list(snapshot["series"]), ["gawa:259299200"])
+        self.assertEqual(snapshot["domains"][0]["key"], "gawa:259299200")
+        self.assertEqual(snapshot["domains"][0]["host"], "shopuk.lkk.com")
+
+    def test_publish_selected_markets_leaves_unrelated_markets(self):
+        catalog = refresh.load_catalog()
+        published = {
+            "data": {
+                "refreshedAt": "2026-09-04T10:03:00+08:00",
+                "timezone": "Asia/Hong_Kong",
+                "dataStart": "2026-01-01",
+                "dataEnd": "2026-09-03",
+                "domains": [
+                    {"host": "id.lkk.com", "label": "Indonesia"},
+                    {"host": "vn.lkk.com", "label": "Vietnam"},
+                    {"host": "hk.lkk.com", "label": "Hong Kong"},
+                    {"key": "gawa:259299200", "host": "shopuk.lkk.com", "label": "United Kingdom — Shopify"},
+                ],
+                "series": {
+                    "id.lkk.com": [{"date": "2026-09-03", "sessions": 1, "users": 1, "views": 1}],
+                    "vn.lkk.com": [{"date": "2026-09-03", "sessions": 2, "users": 2, "views": 2}],
+                    "hk.lkk.com": [{"date": "2026-09-03", "sessions": 3, "users": 3, "views": 3}],
+                    "gawa:259299200": [{"date": "2026-09-03", "sessions": 4, "users": 4, "views": 4}],
+                },
+                "content": {},
+            },
+            "duration": {
+                "id.lkk.com": [["2026-09-03", 1]],
+                "vn.lkk.com": [["2026-09-03", 2]],
+                "hk.lkk.com": [["2026-09-03", 3]],
+                "gawa:259299200": [["2026-09-03", 4]],
+            },
+            "sources": {
+                "id.lkk.com": {"sources": ["old"], "records": [[245, 0, 1, 1, 1, 1]]},
+                "vn.lkk.com": {"sources": ["old"], "records": [[245, 0, 2, 2, 2, 2]]},
+                "hk.lkk.com": {"sources": ["old"], "records": [[245, 0, 3, 3, 3, 3]]},
+                "gawa:259299200": {"sources": ["old"], "records": [[245, 0, 4, 4, 4, 4]]},
+            },
+            "drivers": {},
+            "botAdjustments": {
+                "id.lkk.com": {"2026-09-03": [1, 1, 0, 0]},
+                "hk.lkk.com": {"2026-09-03": [3, 3, 0, 0]},
+            },
+        }
+        snapshot = {
+            "refreshedAt": "2026-11-05T15:26:31+08:00",
+            "timezone": "Asia/Hong_Kong",
+            "dataStart": "2026-01-01",
+            "dataEnd": "2026-11-04",
+            "requestedStart": "2026-01-01",
+            "requestedEnd": "2026-11-04",
+            "domains": [
+                {"host": "id.lkk.com", "label": "Indonesia"},
+                {"host": "vn.lkk.com", "label": "Vietnam"},
+            ],
+            "series": {
+                "id.lkk.com": [{"date": "2026-11-04", "sessions": 11, "users": 10, "views": 12}],
+                "vn.lkk.com": [{"date": "2026-11-04", "sessions": 21, "users": 20, "views": 22}],
+            },
+            "duration": {"id.lkk.com": [["2026-11-04", 8]], "vn.lkk.com": [["2026-11-04", 9]]},
+            "sources": {
+                "id.lkk.com": {"sources": ["google / organic"], "records": [[307, 0, 11, 10, 12, 88]]},
+                "vn.lkk.com": {"sources": ["google / organic"], "records": [[307, 0, 21, 20, 22, 99]]},
+            },
+            "drivers": {},
+            "content": {},
+        }
+        merged = refresh.merge_live(published, snapshot, catalog, {"id.lkk.com"})
+        self.assertEqual(merged["refreshedKeys"], ["id.lkk.com"])
+        self.assertEqual(merged["data"]["series"]["id.lkk.com"][-1]["sessions"], 11)
+        self.assertEqual(merged["data"]["series"]["vn.lkk.com"][-1]["sessions"], 2)
+        self.assertEqual(merged["data"]["series"]["hk.lkk.com"][-1]["sessions"], 3)
+        self.assertEqual(merged["data"]["series"]["gawa:259299200"][-1]["sessions"], 4)
+        self.assertEqual(merged["sources"]["vn.lkk.com"]["sources"], ["old"])
+        self.assertIn("hk.lkk.com", merged["botAdjustments"])
+        self.assertNotIn("id.lkk.com", merged["botAdjustments"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "chunks").mkdir()
+            (repo / "index.html").write_text(
+                """<!doctype html><script src="./data.js?v=old"></script>
+<script src="./duration.js?v=old"></script>
+<script src="./extensions.js?v=old"></script>
+<script src="./magnetic.js?v=old"></script>
+<script src="./refresh.js?v=old"></script>
+<script src="./sources.js?v=old"></script>
+<script src="./drivers-complete.js?v=old"></script>
+<script src="./drivers-country-extra.js?v=old"></script>
+<script src="./delta-2026-09-03.js?v=old"></script>
+""",
+                encoding="utf-8",
+            )
+            refresh.write_live_snapshot(repo, published | {"refreshedKeys": []}, snapshot)
+            refresh.write_live_snapshot(repo, merged, snapshot)
+            loaded = refresh.load_published_snapshot(repo)
+            self.assertEqual(loaded["data"]["series"]["id.lkk.com"][-1]["sessions"], 11)
+            self.assertEqual(loaded["data"]["series"]["vn.lkk.com"][-1]["sessions"], 2)
+            self.assertEqual(loaded["data"]["series"]["hk.lkk.com"][-1]["sessions"], 3)
+            self.assertEqual(loaded["data"]["series"]["gawa:259299200"][-1]["sessions"], 4)
+
+    def test_inaccessible_property_does_not_block_other_markets(self):
+        catalog = refresh.load_catalog()
+        summaries = [
+            {
+                "property_summaries": [
+                    {"property": "properties/368579958", "display_name": "Vietnam"},
+                    {"property": "properties/377253102", "display_name": "Hong Kong"},
+                ]
+            }
+        ]
+
+        async def run_report(*, property_id, dimensions, **kwargs):
+            host = {"368579958": "vn.lkk.com", "377253102": "hk.lkk.com"}[property_id]
+            dims = list(dimensions)
+            values = ["20260102", host]
+            if len(dims) >= 3:
+                values.append("/en/recipe/x" if dims[2] == "pagePath" else "google / organic")
+            if len(dims) >= 4:
+                values.append("Recipe")
+            return {"rows": [row(values, [10, 8, 25, 12.5])], "row_count": 1}
+
+        snapshot = asyncio.run(
+            refresh.refresh(
+                {"client_email": "reader@example.iam.gserviceaccount.com"},
+                "2026-01-01",
+                "2026-01-02",
+                {"365064368", "368579958"},
+                catalog,
+                account_summaries=summaries,
+                run_report=run_report,
+            )
+        )
+        self.assertEqual(list(snapshot["series"]), ["vn.lkk.com"])
+        self.assertEqual(snapshot["series"]["vn.lkk.com"][0]["sessions"], 10)
+        self.assertNotIn("id.lkk.com", snapshot["series"])
+        self.assertNotIn("hk.lkk.com", snapshot["series"])
+        errors = snapshot["propertyErrors"]
+        self.assertEqual(errors[0]["propertyId"], "365064368")
+        self.assertIn("not accessible", errors[0]["error"])
+
+        published = {
+            "data": {
+                "refreshedAt": "2026-09-04T10:03:00+08:00",
+                "timezone": "Asia/Hong_Kong",
+                "dataStart": "2026-01-01",
+                "dataEnd": "2026-09-03",
+                "domains": [
+                    {"host": "id.lkk.com", "label": "Indonesia"},
+                    {"host": "vn.lkk.com", "label": "Vietnam"},
+                ],
+                "series": {
+                    "id.lkk.com": [{"date": "2026-09-03", "sessions": 7, "users": 6, "views": 5}],
+                    "vn.lkk.com": [{"date": "2026-09-03", "sessions": 2, "users": 2, "views": 2}],
+                },
+                "content": {},
+            },
+            "duration": {"id.lkk.com": [["2026-09-03", 4]], "vn.lkk.com": [["2026-09-03", 2]]},
+            "sources": {
+                "id.lkk.com": {"sources": ["old"], "records": [[245, 0, 7, 6, 5, 4]]},
+                "vn.lkk.com": {"sources": ["old"], "records": [[245, 0, 2, 2, 2, 2]]},
+            },
+            "drivers": {},
+            "botAdjustments": {"id.lkk.com": {"2026-09-03": [1, 1, 0, 0]}},
+        }
+        merged = refresh.merge_live(published, snapshot, catalog, {"id.lkk.com", "vn.lkk.com"})
+        self.assertEqual(merged["refreshedKeys"], ["vn.lkk.com"])
+        self.assertEqual(merged["data"]["series"]["id.lkk.com"][-1]["sessions"], 7)
+        vn_by_date = {point["date"]: point["sessions"] for point in merged["data"]["series"]["vn.lkk.com"]}
+        self.assertEqual(vn_by_date["2026-01-02"], 10)
+        self.assertEqual(vn_by_date["2026-09-03"], 2)
+        self.assertIn("id.lkk.com", merged["botAdjustments"])
+
+    def test_failed_property_read_keeps_other_authorised_markets(self):
+        catalog = refresh.load_catalog()
+        summaries = [
+            {
+                "property_summaries": [
+                    {"property": "properties/365064368", "display_name": "Indonesia"},
+                    {"property": "properties/368579958", "display_name": "Vietnam"},
+                ]
+            }
+        ]
+
+        async def run_report(*, property_id, dimensions, **kwargs):
+            if property_id == "365064368":
+                raise RuntimeError("PermissionDenied")
+            dims = list(dimensions)
+            values = ["20260102", "vn.lkk.com"]
+            if len(dims) >= 3:
+                values.append("/en/recipe/x" if dims[2] == "pagePath" else "google / organic")
+            if len(dims) >= 4:
+                values.append("Recipe")
+            return {"rows": [row(values, [9, 8, 7, 6.5])], "row_count": 1}
+
+        snapshot = asyncio.run(
+            refresh.refresh(
+                {"client_email": "reader@example.iam.gserviceaccount.com"},
+                "2026-01-01",
+                "2026-01-02",
+                {"365064368", "368579958"},
+                catalog,
+                account_summaries=summaries,
+                run_report=run_report,
+            )
+        )
+        self.assertEqual(list(snapshot["series"]), ["vn.lkk.com"])
+        self.assertEqual(snapshot["propertyErrors"][0]["propertyId"], "365064368")
+        self.assertIn("failed", snapshot["propertyErrors"][0]["error"])
+        self.assertNotIn("private_key", json.dumps(snapshot))
 
 
 if __name__ == "__main__":
