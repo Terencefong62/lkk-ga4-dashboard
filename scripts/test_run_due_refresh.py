@@ -59,6 +59,22 @@ class RunDueRefreshTest(unittest.TestCase):
         self.assertEqual(stamps, {})
         self.assertEqual(failed, ["id.lkk.com", "au.lkk.com", "nz.lkk.com"])
 
+    def test_attempted_stamps_include_failed_markets_for_the_hour(self):
+        group = {
+            "keys": ["id.lkk.com", "vn.lkk.com"],
+            "stamps": {
+                "id.lkk.com": "2026-12-23T08:00:00Z",
+                "vn.lkk.com": "2026-12-23T08:00:00Z",
+            },
+        }
+        self.assertEqual(
+            due_refresh.attempted_stamps(group),
+            {
+                "id.lkk.com": "2026-12-23T08:00:00Z",
+                "vn.lkk.com": "2026-12-23T08:00:00Z",
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

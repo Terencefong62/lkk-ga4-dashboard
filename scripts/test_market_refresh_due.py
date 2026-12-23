@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for local-midnight refresh selection. No Google call."""
+"""Tests for hourly refresh selection. No Google call."""
 
 import importlib.util
 import unittest
@@ -46,16 +46,10 @@ class MarketRefreshDueTest(unittest.TestCase):
             found.extend(group["keys"])
         return found
 
-    def current_stamps(self, now, skip=()):
+    def current_slots(self, now, skip=()):
         skipped = set(skip)
-        state = {}
-        for entry in self.catalog:
-            key = entry["key"]
-            if key in skipped:
-                continue
-            local = now.astimezone(ZoneInfo(entry["timeZone"]))
-            state[key] = local.date().isoformat()
-        return state
+        slot = due.refresh_slot(now)
+        return {entry["key"]: slot for entry in self.catalog if entry["key"] not in skipped}
 
     def test_every_market_has_an_assigned_timezone(self):
         missing = [
@@ -77,164 +71,131 @@ class MarketRefreshDueTest(unittest.TestCase):
         self.assertIn('"nz.lkk.com":"Pacific/Auckland"', html)
         self.assertIn('"usa.lkk.com":"America/Los_Angeles"', html)
 
-    def test_hong_kong_is_due_just_after_local_midnight(self):
+    def test_refresh_slot_floors_to_the_hour(self):
+        self.assertEqual(
+            due.refresh_slot(datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)),
+            "2026-12-21T16:00:00Z",
+        )
+        self.assertEqual(
+            due.refresh_slot(datetime(2026, 12, 21, 16, 30, tzinfo=timezone.utc)),
+            "2026-12-21T16:00:00Z",
+        )
+        self.assertEqual(
+            due.refresh_slot(datetime(2026, 12, 21, 16, 59, tzinfo=timezone.utc)),
+            "2026-12-21T16:00:00Z",
+        )
+        self.assertEqual(
+            due.refresh_slot(datetime(2026, 12, 21, 17, 0, tzinfo=timezone.utc)),
+            "2026-12-21T17:00:00Z",
+        )
+
+    def test_hong_kong_window_uses_yesterday_in_local_time(self):
         # 16:10 UTC is 00:10 in Hong Kong.
         now = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
-        groups = due.due_groups(now, self.catalog, self.current_stamps(now, skip={
-            "hk.lkk.com",
-            "sg.lkk.com",
-            "corporate.lkk.com",
-            "gawa:359143969",
-        }))
+        groups = due.due_groups(now, self.catalog, {})
         keys = self.keys(groups)
         self.assertIn("hk.lkk.com", keys)
         self.assertIn("sg.lkk.com", keys)
         self.assertIn("corporate.lkk.com", keys)
         self.assertIn("gawa:359143969", keys)
-        self.assertNotIn("usa.lkk.com", keys)
-        self.assertNotIn("gawa:274757322", keys)
         hong_kong = next(group for group in groups if "hk.lkk.com" in group["keys"])
         self.assertEqual(hong_kong["end"], "2026-12-21")
         self.assertEqual(hong_kong["start"], "2026-01-01")
         self.assertIn("377253102", hong_kong["propertyIds"])
-        self.assertEqual(hong_kong["stamps"]["hk.lkk.com"], "2026-12-22")
+        self.assertEqual(hong_kong["stamps"]["hk.lkk.com"], "2026-12-21T16:00:00Z")
 
-    def test_india_half_hour_midnight_is_due(self):
-        # 18:40 UTC is 00:10 in India.
+    def test_india_is_due_in_the_current_hour(self):
+        # 18:40 UTC is 00:10 in India and belongs to the 18:00 UTC hour.
         now = datetime(2026, 12, 21, 18, 40, tzinfo=timezone.utc)
-        keys = self.keys(due.due_groups(now, self.catalog, self.current_stamps(now, skip={"in.lkk.com"})))
-        self.assertEqual(keys, ["in.lkk.com"])
+        groups = due.due_groups(now, self.catalog, self.current_slots(now, skip={"in.lkk.com"}))
+        self.assertEqual(self.keys(groups), ["in.lkk.com"])
+        india = next(group for group in groups if "in.lkk.com" in group["keys"])
+        self.assertEqual(india["stamps"]["in.lkk.com"], "2026-12-21T18:00:00Z")
+        self.assertEqual(india["end"], "2026-12-21")
 
-    def test_already_refreshed_local_date_is_skipped(self):
+    def test_already_attempted_hour_is_skipped(self):
         now = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
-        state = {"hk.lkk.com": "2026-12-22", "malaysia.lkk.com": "2026-12-22", "tw.lkk.com": "2026-12-22", "sg.lkk.com": "2026-12-22", "ph.lkk.com": "2026-12-22"}
-        keys = self.keys(due.due_groups(now, self.catalog, state))
-        self.assertNotIn("hk.lkk.com", keys)
-
-    def test_hong_kong_catches_up_after_a_missed_midnight_hour(self):
-        # 20:23 UTC on 21 December is 04:23 in Hong Kong, after the midnight hour.
-        now = datetime(2026, 12, 21, 20, 23, tzinfo=timezone.utc)
-        groups = due.due_groups(now, self.catalog, self.current_stamps(now, skip={"hk.lkk.com", "sg.lkk.com"}))
-        keys = self.keys(groups)
-        self.assertIn("hk.lkk.com", keys)
-        self.assertIn("sg.lkk.com", keys)
-        hong_kong = next(group for group in groups if "hk.lkk.com" in group["keys"])
-        self.assertEqual(hong_kong["stamps"]["hk.lkk.com"], "2026-12-22")
-        self.assertEqual(hong_kong["end"], "2026-12-21")
-
-    def test_hong_kong_is_not_pulled_twice_after_catch_up(self):
-        # 02:16 UTC on 22 December is 10:16 in Hong Kong.
-        now = datetime(2026, 12, 22, 2, 16, tzinfo=timezone.utc)
-        state = self.current_stamps(now)
-        keys = self.keys(due.due_groups(now, self.catalog, state))
-        self.assertNotIn("hk.lkk.com", keys)
-        self.assertNotIn("sg.lkk.com", keys)
+        keys = self.keys(due.due_groups(now, self.catalog, self.current_slots(now)))
         self.assertEqual(keys, [])
 
-    def test_market_is_not_due_before_the_next_local_midnight(self):
-        # 10:50 UTC is 23:50 on 21 December in Auckland.
-        before = datetime(2026, 12, 21, 10, 50, tzinfo=timezone.utc)
-        before_keys = self.keys(due.due_groups(before, self.catalog, self.current_stamps(before)))
-        self.assertNotIn("nz.lkk.com", before_keys)
-
-        # 11:10 UTC is 00:10 on 22 December in Auckland.
-        after = datetime(2026, 12, 21, 11, 10, tzinfo=timezone.utc)
-        after_state = self.current_stamps(after, skip={"nz.lkk.com"})
-        after_state["nz.lkk.com"] = "2026-12-21"
-        after_keys = self.keys(due.due_groups(after, self.catalog, after_state))
-        self.assertIn("nz.lkk.com", after_keys)
-
-    def test_australia_catches_up_when_github_skips_the_midnight_hour(self):
-        # 02:16 UTC on 22 December is 13:16 in Melbourne, after the 00:00 hour.
-        now = datetime(2026, 12, 22, 2, 16, tzinfo=timezone.utc)
-        groups = due.due_groups(now, self.catalog, self.current_stamps(now, skip={"au.lkk.com"}))
+    def test_later_hour_the_same_local_day_is_due_again(self):
+        first = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
+        later = datetime(2026, 12, 21, 17, 5, tzinfo=timezone.utc)
+        state = self.current_slots(first)
+        groups = due.due_groups(later, self.catalog, state)
         keys = self.keys(groups)
-        self.assertEqual(keys, ["au.lkk.com"])
-        australia = next(group for group in groups if "au.lkk.com" in group["keys"])
-        self.assertEqual(australia["stamps"]["au.lkk.com"], "2026-12-22")
-        self.assertEqual(australia["end"], "2026-12-21")
+        catalog_keys = [entry["key"] for entry in self.catalog]
+        self.assertEqual(sorted(keys), sorted(catalog_keys))
+        hong_kong = next(group for group in groups if "hk.lkk.com" in group["keys"])
+        self.assertEqual(hong_kong["stamps"]["hk.lkk.com"], "2026-12-21T17:00:00Z")
+        self.assertEqual(hong_kong["end"], "2026-12-21")
 
-        later = due.due_groups(now, self.catalog, self.current_stamps(now))
-        self.assertNotIn("au.lkk.com", self.keys(later))
+    def test_legacy_local_date_stamp_does_not_block_an_hourly_slot(self):
+        now = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
+        state = {entry["key"]: "2026-12-22" for entry in self.catalog}
+        keys = self.keys(due.due_groups(now, self.catalog, state))
+        self.assertIn("hk.lkk.com", keys)
+        self.assertEqual(sorted(keys), sorted(entry["key"] for entry in self.catalog))
 
-    def test_assigned_markets_refresh_after_their_local_midnight(self):
+    def test_thirty_minute_stamp_does_not_block_the_hour(self):
+        now = datetime(2026, 12, 21, 16, 40, tzinfo=timezone.utc)
+        state = {entry["key"]: "2026-12-21T16:30:00Z" for entry in self.catalog}
+        keys = self.keys(due.due_groups(now, self.catalog, state))
+        self.assertEqual(sorted(keys), sorted(entry["key"] for entry in self.catalog))
+
+    def test_failed_market_retries_next_hour_not_on_a_second_start(self):
+        first = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
+        second = datetime(2026, 12, 21, 16, 40, tzinfo=timezone.utc)
+        next_hour = datetime(2026, 12, 21, 17, 5, tzinfo=timezone.utc)
+        attempted = self.current_slots(first)
+        self.assertEqual(self.keys(due.due_groups(second, self.catalog, attempted)), [])
+        retry = self.keys(due.due_groups(next_hour, self.catalog, attempted))
+        self.assertIn("id.lkk.com", retry)
+        self.assertEqual(sorted(retry), sorted(entry["key"] for entry in self.catalog))
+
+    def test_second_start_in_the_same_hour_does_not_pull_again(self):
+        first = datetime(2026, 12, 22, 2, 5, tzinfo=timezone.utc)
+        second = datetime(2026, 12, 22, 2, 41, tzinfo=timezone.utc)
+        self.assertEqual(due.refresh_slot(first), due.refresh_slot(second))
+        keys = self.keys(due.due_groups(second, self.catalog, self.current_slots(first)))
+        self.assertEqual(keys, [])
+
+    def test_local_date_still_sets_each_market_window(self):
         # 11:10 UTC is 00:10 on 22 December in Auckland, and still 21 December in Melbourne.
         auckland = datetime(2026, 12, 21, 11, 10, tzinfo=timezone.utc)
-        auckland_keys = self.keys(due.due_groups(auckland, self.catalog, self.current_stamps(auckland, skip={"nz.lkk.com"})))
-        self.assertIn("nz.lkk.com", auckland_keys)
-        self.assertNotIn("au.lkk.com", auckland_keys)
-
-        # 13:10 UTC is 00:10 in Melbourne.
-        melbourne = datetime(2026, 12, 21, 13, 10, tzinfo=timezone.utc)
-        melbourne_state = self.current_stamps(melbourne, skip={"au.lkk.com"})
-        melbourne_state["nz.lkk.com"] = "2026-12-22"
-        melbourne_keys = self.keys(due.due_groups(melbourne, self.catalog, melbourne_state))
-        self.assertIn("au.lkk.com", melbourne_keys)
-        self.assertNotIn("nz.lkk.com", melbourne_keys)
-
-        # 17:10 UTC is 00:10 in Jakarta.
-        jakarta_now = datetime(2026, 12, 21, 17, 10, tzinfo=timezone.utc)
-        jakarta = self.keys(due.due_groups(jakarta_now, self.catalog, self.current_stamps(jakarta_now, skip={"id.lkk.com"})))
-        self.assertIn("id.lkk.com", jakarta)
-
-        # 23:10 UTC is 00:10 on 22 December in Madrid and Paris, and 23:10 in London and Lisbon.
-        madrid_now = datetime(2026, 12, 21, 23, 10, tzinfo=timezone.utc)
-        madrid = self.keys(due.due_groups(madrid_now, self.catalog, self.current_stamps(madrid_now, skip={"gawa:359149333", "gawa:359359758"})))
-        self.assertIn("gawa:359149333", madrid)
-        self.assertIn("gawa:359359758", madrid)
-        self.assertNotIn("eu.lkk.com", madrid)
-        self.assertNotIn("gawa:507647134", madrid)
-
-        # 00:10 UTC is 00:10 in London and Lisbon.
-        london_now = datetime(2026, 12, 22, 0, 10, tzinfo=timezone.utc)
-        london = self.keys(due.due_groups(london_now, self.catalog, self.current_stamps(london_now, skip={"eu.lkk.com", "gawa:507647134"})))
-        self.assertIn("eu.lkk.com", london)
-        self.assertIn("gawa:507647134", london)
-
-        # 07:10 UTC is 00:10 in Vancouver after British Columbia stays on UTC-7.
-        vancouver_now = datetime(2026, 12, 22, 7, 10, tzinfo=timezone.utc)
-        vancouver = due.due_groups(vancouver_now, self.catalog, self.current_stamps(vancouver_now, skip={"ca.lkk.com"}))
-        vancouver_keys = self.keys(vancouver)
-        self.assertIn("ca.lkk.com", vancouver_keys)
-        self.assertNotIn("usa.lkk.com", vancouver_keys)
+        groups = due.due_groups(auckland, self.catalog, {})
+        nz = next(group for group in groups if "nz.lkk.com" in group["keys"])
+        au = next(group for group in groups if "au.lkk.com" in group["keys"])
+        self.assertEqual(nz["end"], "2026-12-21")
+        self.assertEqual(au["end"], "2026-12-20")
+        self.assertNotEqual(nz["end"], au["end"])
 
         # 08:10 UTC is 00:10 in Los Angeles.
         pacific_now = datetime(2026, 12, 22, 8, 10, tzinfo=timezone.utc)
-        pacific = due.due_groups(pacific_now, self.catalog, self.current_stamps(pacific_now, skip={"usa.lkk.com", "csa.lkk.com"}))
-        pacific_keys = self.keys(pacific)
-        self.assertIn("usa.lkk.com", pacific_keys)
-        self.assertIn("csa.lkk.com", pacific_keys)
-        self.assertNotIn("ca.lkk.com", pacific_keys)
+        pacific = due.due_groups(pacific_now, self.catalog, {})
         usa = next(group for group in pacific if "usa.lkk.com" in group["keys"])
         self.assertEqual(usa["end"], "2026-12-21")
+        self.assertIn("csa.lkk.com", usa["keys"])
 
-    def test_shared_australia_new_zealand_property_is_listed_once(self):
-        # 11:10 UTC is 00:10 in Auckland. Melbourne is still on the previous local day.
-        auckland_now = datetime(2026, 12, 21, 11, 10, tzinfo=timezone.utc)
-        auckland = due.due_groups(auckland_now, self.catalog, self.current_stamps(auckland_now, skip={"nz.lkk.com"}))
-        auckland_ids = [property_id for group in auckland for property_id in group["propertyIds"]]
-        self.assertIn("nz.lkk.com", self.keys(auckland))
-        self.assertNotIn("au.lkk.com", self.keys(auckland))
-        self.assertEqual(auckland_ids.count("370583564"), 1)
+    def test_shared_australia_new_zealand_property_is_listed_once_per_window(self):
+        # 11:10 UTC: Auckland is already on 22 December, Melbourne is still on 21 December.
+        now = datetime(2026, 12, 21, 11, 10, tzinfo=timezone.utc)
+        groups = due.due_groups(now, self.catalog, {})
+        nz = next(group for group in groups if "nz.lkk.com" in group["keys"])
+        au = next(group for group in groups if "au.lkk.com" in group["keys"])
+        self.assertEqual(nz["propertyIds"].count("370583564"), 1)
+        self.assertEqual(au["propertyIds"].count("370583564"), 1)
+        self.assertNotIn("au.lkk.com", nz["keys"])
+        self.assertNotIn("nz.lkk.com", au["keys"])
 
-        # 13:10 UTC is 00:10 in Melbourne and 02:10 in Auckland.
-        melbourne_now = datetime(2026, 12, 21, 13, 10, tzinfo=timezone.utc)
-        melbourne_state = self.current_stamps(melbourne_now, skip={"au.lkk.com"})
-        melbourne_state["nz.lkk.com"] = "2026-12-22"
-        melbourne = due.due_groups(melbourne_now, self.catalog, melbourne_state)
-        melbourne_ids = [property_id for group in melbourne for property_id in group["propertyIds"]]
-        self.assertIn("au.lkk.com", self.keys(melbourne))
-        self.assertNotIn("nz.lkk.com", self.keys(melbourne))
-        self.assertEqual(melbourne_ids.count("370583564"), 1)
+        later_same_local_day = datetime(2026, 12, 21, 13, 10, tzinfo=timezone.utc)
+        later = due.due_groups(later_same_local_day, self.catalog, self.current_slots(now))
+        later_ids = [property_id for group in later for property_id in group["propertyIds"]]
+        self.assertIn("au.lkk.com", self.keys(later))
+        self.assertIn("nz.lkk.com", self.keys(later))
+        self.assertEqual(later_ids.count("370583564"), 1)
 
-        # If both midnight hours were missed, both markets catch up and the shared property is listed once.
-        missed = due.due_groups(melbourne_now, self.catalog, self.current_stamps(melbourne_now, skip={"au.lkk.com", "nz.lkk.com"}))
-        missed_ids = [property_id for group in missed for property_id in group["propertyIds"]]
-        self.assertIn("au.lkk.com", self.keys(missed))
-        self.assertIn("nz.lkk.com", self.keys(missed))
-        self.assertEqual(missed_ids.count("370583564"), 1)
-
-    def test_empty_state_selects_every_market_once_for_the_current_local_day(self):
+    def test_empty_state_selects_every_market_for_the_current_hour(self):
         now = datetime(2026, 12, 23, 7, 30, tzinfo=timezone.utc)
         groups = due.due_groups(now, self.catalog, {})
         keys = self.keys(groups)
@@ -243,9 +204,15 @@ class MarketRefreshDueTest(unittest.TestCase):
         stamps = {}
         for group in groups:
             stamps.update(group["stamps"])
+        slot = due.refresh_slot(now)
+        self.assertEqual(slot, "2026-12-23T07:00:00Z")
         for entry in self.catalog:
+            self.assertEqual(stamps[entry["key"]], slot)
             local = now.astimezone(ZoneInfo(entry["timeZone"]))
-            self.assertEqual(stamps[entry["key"]], local.date().isoformat())
+            start, end = due.window_for(local.date())
+            group = next(item for item in groups if entry["key"] in item["keys"])
+            self.assertEqual(group["start"], start)
+            self.assertEqual(group["end"], end)
 
 
 if __name__ == "__main__":

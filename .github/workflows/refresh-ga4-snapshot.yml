@@ -1,15 +1,15 @@
 name: Refresh GA4 snapshot
 
-# Each market is intended to refresh at 12:00 AM local time. The checker runs
-# every 30 minutes because India midnight is 18:30 UTC. GitHub can start a
-# scheduled run late or skip slots, so a market stays due for the rest of that
-# local day until it has refreshed once. A later check the same local day does
-# not pull twice. A successful pull rewrites the live dashboard JavaScript and
-# commits that snapshot to main. It does not commit the service-account JSON
-# or the snapshot-refresh/ artifact.
+# Each market refreshes every hour. The checker runs at :00. A market is due
+# once per UTC hour. A second start in the same hour does not pull twice.
+# Failed markets keep last known data and retry next hour. The inclusive end
+# date is still yesterday in the market timezone, so GA4 daily data does not
+# include the current local day. A successful pull rewrites the live dashboard
+# JavaScript and commits that snapshot to main. It does not commit the
+# service-account JSON or the snapshot-refresh/ artifact.
 on:
   schedule:
-    - cron: "0,30 * * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
     inputs:
       start_date:
@@ -65,7 +65,9 @@ jobs:
         run: pip install -r scripts/requirements-ga4-refresh.txt
 
       - name: Refresh due markets
+        id: refresh
         if: steps.due.outputs.due == 'true'
+        continue-on-error: true
         env:
           # The GitHub Actions secret must be named GA4_SERVICE_ACCOUNT_JSON
           # and must contain the service account JSON. Do not commit that JSON.
@@ -83,7 +85,7 @@ jobs:
           python scripts/run_due_refresh.py
 
       - name: Upload snapshot artifact
-        if: steps.due.outputs.due == 'true'
+        if: steps.due.outputs.due == 'true' && steps.refresh.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ga4-snapshot
@@ -91,7 +93,7 @@ jobs:
           if-no-files-found: error
 
       - name: Refresh product page origins
-        if: steps.due.outputs.due == 'true'
+        if: steps.due.outputs.due == 'true' && steps.refresh.outcome == 'success'
         env:
           GA4_SERVICE_ACCOUNT_JSON: ${{ secrets.GA4_SERVICE_ACCOUNT_JSON }}
         run: python scripts/fetch_product_origin.py
@@ -128,3 +130,9 @@ jobs:
           git fetch origin main
           git pull --rebase origin main
           git push origin HEAD:main
+
+      - name: Fail if refresh failed
+        if: steps.refresh.outcome == 'failure'
+        run: |
+          echo "Refresh failed. Attempted markets retry next hour." >&2
+          exit 1

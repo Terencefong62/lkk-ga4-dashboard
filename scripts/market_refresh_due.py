@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Choose which markets are due for a GA4 refresh.
 
-Each catalog market is intended to refresh at 12:00 AM local time. GitHub
-schedules can start late or skip slots, so a market stays due for the rest of
-that local day until it has refreshed once. The state file records the local
-date of the last successful refresh so a later check the same day does not
-pull twice. Australia and New Zealand share one GA4 property, so each market
+The checker runs every hour. Each catalog market is due once per UTC hour.
+The state file records the hour of the last attempt so a second start in the
+same hour does not pull twice. Failed markets stay on last known data and
+retry in the next hour. The pull window still uses yesterday in the market
+timezone. Australia and New Zealand share one GA4 property, so each market
 is still selected on its own local date.
 """
 
@@ -23,6 +23,7 @@ CATALOG_PATH = Path(__file__).resolve().parent / "ga4_domain_catalog.json"
 STATE_PATH = ROOT / "refresh-state.json"
 HKT = ZoneInfo("Asia/Hong_Kong")
 PENDING_HOUR_HKT = 8
+REFRESH_INTERVAL_MINUTES = 60
 
 
 def load_catalog(path: Path = CATALOG_PATH) -> list[dict]:
@@ -48,9 +49,19 @@ def window_for(local_day) -> tuple[str, str]:
     return start.isoformat(), end.isoformat()
 
 
+def refresh_slot(now: datetime) -> str:
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    utc = now.astimezone(timezone.utc)
+    minute = (utc.minute // REFRESH_INTERVAL_MINUTES) * REFRESH_INTERVAL_MINUTES
+    slotted = utc.replace(minute=minute, second=0, microsecond=0)
+    return slotted.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def due_groups(now: datetime, catalog: list[dict], state: dict[str, str]) -> list[dict]:
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
+    slot = refresh_slot(now)
     grouped: dict[tuple[str, str], dict] = {}
     seen_keys: set[str] = set()
     for entry in catalog:
@@ -62,16 +73,14 @@ def due_groups(now: datetime, catalog: list[dict], state: dict[str, str]) -> lis
         zone_name = str(entry.get("timeZone") or "").strip()
         if zone_name:
             local = now.astimezone(ZoneInfo(zone_name))
-            stamp = local.date().isoformat()
         elif entry.get("refresh") == "awaiting-timezone":
             local = now.astimezone(HKT)
             if local.hour < PENDING_HOUR_HKT:
                 continue
-            stamp = local.date().isoformat()
             zone_name = "Asia/Hong_Kong"
         else:
             continue
-        if state.get(key) == stamp:
+        if state.get(key) == slot:
             continue
         start, end = window_for(local.date())
         group = grouped.setdefault(
@@ -81,7 +90,7 @@ def due_groups(now: datetime, catalog: list[dict], state: dict[str, str]) -> lis
         if property_id not in group["propertyIds"]:
             group["propertyIds"].append(property_id)
         group["keys"].append(key)
-        group["stamps"][key] = stamp
+        group["stamps"][key] = slot
     groups = list(grouped.values())
     for group in groups:
         group["propertyIds"].sort()
@@ -100,7 +109,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="List markets due for a scheduled GA4 refresh.")
     parser.add_argument("--now", default="", help="UTC instant, ISO-8601. Default: current time.")
     parser.add_argument("--state", default=str(STATE_PATH))
-    parser.add_argument("--mark", default="", help="JSON object of market key to local refresh date.")
+    parser.add_argument("--mark", default="", help="JSON object of market key to hourly refresh slot.")
     args = parser.parse_args(argv)
     state_path = Path(args.state)
     state = load_state(state_path)
