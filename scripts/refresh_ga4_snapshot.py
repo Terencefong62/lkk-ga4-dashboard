@@ -203,20 +203,29 @@ def assert_safe_output(out_dir: Path, repo_root: Path = REPO_ROOT) -> Path:
     return out
 
 
+def catalog_entry_key(entry: dict) -> str:
+    return str(entry.get("key") or entry.get("host") or "").strip()
+
+
 def load_catalog(path: Path = CATALOG_PATH) -> dict[str, dict]:
+    """Index catalog rows by their explicit keys only.
+
+    Host-keyed markets stay on the hostname. Property-keyed markets keep their
+    ``gawa:<propertyId>`` key. Do not invent a ``gawa:`` alias for a host-keyed
+    row: that alias would steal the series key and scheduled publish would
+    reject the hostname the dashboard actually uses.
+    """
     if not path.is_file():
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
     catalog = {}
     for entry in data:
-        key = str(entry.get("key") or entry.get("host") or "").strip()
-        if key:
-            catalog[key] = entry
-        property_id = str(entry.get("propertyId") or "").strip()
-        if property_id:
-            catalog[f"gawa:{property_id}"] = entry
+        key = catalog_entry_key(entry)
+        if not key:
+            continue
+        catalog[key] = entry
         host = str(entry.get("host") or "").strip().lower()
-        if host and key == host:
+        if host and key.lower() == host:
             catalog[host] = entry
     return catalog
 
@@ -259,10 +268,16 @@ def iso_from_ga4(value: str) -> str:
 def series_key(host: str, property_id: str, catalog: dict[str, dict]) -> str:
     """Keep property-keyed markets separate and host-keyed markets on the host."""
     gawa = f"gawa:{property_id}"
-    if gawa in catalog:
+    entry = catalog.get(gawa)
+    if isinstance(entry, dict) and catalog_entry_key(entry) == gawa:
         return gawa
     cleaned = (host or "").strip().lower()
     if cleaned and cleaned != "(not set)":
+        host_entry = catalog.get(cleaned)
+        if isinstance(host_entry, dict):
+            explicit = catalog_entry_key(host_entry)
+            if explicit and not explicit.startswith("gawa:"):
+                return explicit
         return cleaned
     return gawa
 
@@ -312,6 +327,22 @@ def property_id_from_name(name: str) -> str:
     return text
 
 
+def visible_property_ids(summaries: list[dict]) -> set[str]:
+    seen = set()
+    for account in summaries or []:
+        props = account.get("property_summaries") or account.get("propertySummaries") or []
+        for prop in props:
+            resource = prop.get("property") or ""
+            seen.add(property_id_from_name(resource))
+    return seen
+
+
+def inaccessible_property_ids(summaries: list[dict], only: set[str] | None) -> list[str]:
+    if not only:
+        return []
+    return sorted(only - visible_property_ids(summaries))
+
+
 def properties_from_summaries(summaries: list[dict], only: set[str] | None) -> list[dict]:
     found = []
     seen = set()
@@ -331,15 +362,80 @@ def properties_from_summaries(summaries: list[dict], only: set[str] | None) -> l
                     "displayName": prop.get("display_name") or prop.get("displayName") or property_id,
                 }
             )
-    if only:
-        missing = sorted(only - seen)
-        if missing:
-            raise RefreshError(
-                "The service account cannot see these property IDs: " + ", ".join(missing)
-            )
     if not found:
+        if only:
+            missing = inaccessible_property_ids(summaries, only)
+            raise RefreshError(
+                "The service account cannot see these property IDs: " + ", ".join(missing or sorted(only))
+            )
         raise RefreshError("No GA4 properties were visible to the service account.")
     return found
+
+
+def empty_collected() -> dict:
+    return {"series": {}, "sources": {}, "drivers": {}, "content": {}, "hosts": {}}
+
+
+def _add_bucket(target: dict, source: dict) -> None:
+    target["sessions"] += source["sessions"]
+    target["users"] += source["users"]
+    target["views"] += source["views"]
+    target["duration"] += source["duration"]
+
+
+def absorb_collected(target: dict, source: dict) -> None:
+    """Merge one property's collected rows into the snapshot under construction."""
+    for key, days in source["series"].items():
+        dest_days = target["series"].setdefault(key, {})
+        for date, bucket in days.items():
+            current = dest_days.get(date)
+            if current is None:
+                dest_days[date] = dict(bucket)
+            else:
+                _add_bucket(current, bucket)
+    for key, days in source["sources"].items():
+        dest_days = target["sources"].setdefault(key, {})
+        for date, labels in days.items():
+            dest_labels = dest_days.setdefault(date, {})
+            for label, bucket in labels.items():
+                current = dest_labels.get(label)
+                if current is None:
+                    dest_labels[label] = dict(bucket)
+                else:
+                    _add_bucket(current, bucket)
+    for key, kinds in source["drivers"].items():
+        dest_kinds = target["drivers"].setdefault(key, {})
+        for kind, days in kinds.items():
+            dest_days = dest_kinds.setdefault(kind, {})
+            for date, labels in days.items():
+                dest_labels = dest_days.setdefault(date, {})
+                for label, bucket in labels.items():
+                    current = dest_labels.get(label)
+                    if current is None:
+                        dest_labels[label] = dict(bucket)
+                    else:
+                        _add_bucket(current, bucket)
+    for key, kinds in source["content"].items():
+        dest_kinds = target["content"].setdefault(key, {})
+        for kind, days in kinds.items():
+            dest_days = dest_kinds.setdefault(kind, {})
+            for date, paths in days.items():
+                dest_paths = dest_days.setdefault(date, {})
+                for identity, bucket in paths.items():
+                    current = dest_paths.get(identity)
+                    if current is None:
+                        dest_paths[identity] = dict(bucket)
+                    else:
+                        _add_bucket(current, bucket)
+    for key, property_ids in source["hosts"].items():
+        target["hosts"].setdefault(key, set()).update(property_ids)
+
+
+def property_error_message(exc: BaseException) -> str:
+    if isinstance(exc, RefreshError):
+        text = str(exc).strip()
+        return text or "Refresh failed."
+    return type(exc).__name__
 
 
 def _bucket(store: dict, *keys) -> dict:
@@ -522,7 +618,7 @@ def finalize_snapshot(
     present_dates = [point["date"] for points in series_out.values() for point in points]
     data_start = min(present_dates) if present_dates else start
     data_end = max(present_dates) if present_dates else end
-    return {
+    snapshot = {
         "mcpServer": OFFICIAL_MCP_SERVER,
         "refreshedAt": as_utc_iso(refreshed_at) or refreshed_at,
         "timezone": TIMEZONE,
@@ -537,7 +633,12 @@ def finalize_snapshot(
         "sources": sources_out,
         "drivers": drivers_out,
         "content": content_out,
+        "refreshedKeys": sorted(series_out),
     }
+    errors = collected.get("propertyErrors") or []
+    if errors:
+        snapshot["propertyErrors"] = errors
+    return snapshot
 
 
 def page_filter() -> dict:
@@ -650,11 +751,32 @@ async def fetch_report_rows(run_report, property_id: str, *, dimensions, metrics
         return rows
 
 
-async def refresh(info: dict, start: str, end: str, only: set[str] | None, catalog: dict[str, dict]) -> dict:
-    from analytics_mcp.tools.admin.info import get_account_summaries
-    from analytics_mcp.tools.reporting.core import run_report
+async def refresh(
+    info: dict,
+    start: str,
+    end: str,
+    only: set[str] | None,
+    catalog: dict[str, dict],
+    *,
+    account_summaries: list[dict] | None = None,
+    run_report=None,
+) -> dict:
+    if account_summaries is None or run_report is None:
+        from analytics_mcp.tools.admin.info import get_account_summaries
+        from analytics_mcp.tools.reporting.core import run_report as mcp_run_report
 
-    summaries = await get_account_summaries()
+        if account_summaries is None:
+            account_summaries = await get_account_summaries()
+        if run_report is None:
+            run_report = mcp_run_report
+
+    summaries = account_summaries
+    missing = inaccessible_property_ids(summaries, only)
+    errors = []
+    for property_id in missing:
+        message = f"Property {property_id} is not accessible to the service account."
+        print(message, flush=True)
+        errors.append({"propertyId": property_id, "error": message})
     properties = properties_from_summaries(summaries, only)
     print(
         f"Using {OFFICIAL_MCP_SERVER} as {info['client_email']} "
@@ -662,7 +784,7 @@ async def refresh(info: dict, start: str, end: str, only: set[str] | None, catal
         f"({start} to {end}).",
         flush=True,
     )
-    collected = {"series": {}, "sources": {}, "drivers": {}, "content": {}, "hosts": {}}
+    collected = empty_collected()
     reports = [
         ("daily", ["date", "hostName"], DAILY_METRICS, None),
         ("source", ["date", "hostName", "sessionSourceMedium"], DAILY_METRICS, None),
@@ -671,27 +793,46 @@ async def refresh(info: dict, start: str, end: str, only: set[str] | None, catal
         ("campaign", ["date", "hostName", "sessionCampaignName"], DAILY_METRICS, None),
         ("content", ["date", "hostName", "pagePath", "pageTitle"], DAILY_METRICS, page_filter()),
     ]
+    refreshed_properties = []
     for prop in properties:
         property_id = prop["propertyId"]
         print(f"Property {property_id} ({prop['displayName']})", flush=True)
-        for name, dimensions, metrics, dimension_filter in reports:
-            rows = await fetch_report_rows(
-                run_report,
-                property_id,
-                dimensions=dimensions,
-                metrics=metrics,
-                start=start,
-                end=end,
-                dimension_filter=dimension_filter,
-            )
-            accumulate(collected, property_id, name, rows, catalog)
-            print(f"  {name}: {len(rows)} rows", flush=True)
+        partial = empty_collected()
+        try:
+            for name, dimensions, metrics, dimension_filter in reports:
+                rows = await fetch_report_rows(
+                    run_report,
+                    property_id,
+                    dimensions=dimensions,
+                    metrics=metrics,
+                    start=start,
+                    end=end,
+                    dimension_filter=dimension_filter,
+                )
+                accumulate(partial, property_id, name, rows, catalog)
+                print(f"  {name}: {len(rows)} rows", flush=True)
+        except RefreshError as exc:
+            message = f"Property {property_id} failed: {property_error_message(exc)}"
+            print(message, flush=True)
+            errors.append({"propertyId": property_id, "error": message})
+            continue
+        except Exception as exc:
+            message = f"Property {property_id} failed: {property_error_message(exc)}"
+            print(message, flush=True)
+            errors.append({"propertyId": property_id, "error": message})
+            continue
+        absorb_collected(collected, partial)
+        refreshed_properties.append(prop)
+    collected["propertyErrors"] = errors
+    if not collected["series"]:
+        detail = "; ".join(item["error"] for item in errors) or "no series were returned"
+        raise RefreshError(f"No GA4 markets could be refreshed. {detail}")
     refreshed_at = as_utc_iso(dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
     return finalize_snapshot(
         collected,
         start=start,
         end=end,
-        properties=properties,
+        properties=refreshed_properties,
         catalog=catalog,
         refreshed_at=refreshed_at,
     )
@@ -1247,12 +1388,23 @@ def publish_live(
         raise RefreshError("Refusing to publish a snapshot that drops most markets.")
     write_live_snapshot(repo_root, bundle, snapshot)
     verify_published(repo_root, bundle)
+    skipped = []
+    if only_keys:
+        skipped = sorted(key for key in only_keys if key not in bundle["refreshedKeys"])
     print(
         f"Published {after} domains; refreshed {len(bundle['refreshedKeys'])} catalog markets "
         f"({bundle['data']['dataStart']} to {bundle['data']['dataEnd']}). "
         f"Content lists keep each month's top {CONTENT_MONTHLY_CAP} paths.",
         flush=True,
     )
+    if skipped:
+        print(
+            "These requested markets were not refreshed and keep their last known data: "
+            + ", ".join(skipped),
+            flush=True,
+        )
+    for item in snapshot.get("propertyErrors") or []:
+        print(item.get("error") or item, flush=True)
     return bundle
 
 
