@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Choose which markets are due for a GA4 refresh.
 
-Each catalog market refreshes once a day during the 12:00 AM local hour.
-The state file records the local date of the last successful refresh so a
-later check in that same hour does not pull twice. Australia and New Zealand
-share one GA4 property, so each market is still selected on its own local date.
+Each catalog market is intended to refresh at 12:00 AM local time. GitHub
+schedules can start late or skip slots, so a market stays due for the rest of
+that local day until it has refreshed once. The state file records the local
+date of the last successful refresh so a later check the same day does not
+pull twice. Australia and New Zealand share one GA4 property, so each market
+is still selected on its own local date.
 """
 
 from __future__ import annotations
@@ -20,8 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = Path(__file__).resolve().parent / "ga4_domain_catalog.json"
 STATE_PATH = ROOT / "refresh-state.json"
 HKT = ZoneInfo("Asia/Hong_Kong")
-# Refresh only during the 12:00 AM local hour.
-REFRESH_HOUR = 0
 PENDING_HOUR_HKT = 8
 
 
@@ -62,8 +62,6 @@ def due_groups(now: datetime, catalog: list[dict], state: dict[str, str]) -> lis
         zone_name = str(entry.get("timeZone") or "").strip()
         if zone_name:
             local = now.astimezone(ZoneInfo(zone_name))
-            if local.hour != REFRESH_HOUR:
-                continue
             stamp = local.date().isoformat()
         elif entry.get("refresh") == "awaiting-timezone":
             local = now.astimezone(HKT)
