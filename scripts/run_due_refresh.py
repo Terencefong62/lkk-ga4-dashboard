@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh each due market group and record the local refresh date."""
+"""Refresh each due market group and record the 30-minute refresh slot."""
 
 from __future__ import annotations
 

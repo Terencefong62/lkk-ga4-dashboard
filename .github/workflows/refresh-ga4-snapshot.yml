@@ -1,12 +1,12 @@
 name: Refresh GA4 snapshot
 
-# Each market is intended to refresh at 12:00 AM local time. The checker runs
-# every 30 minutes because India midnight is 18:30 UTC. GitHub can start a
-# scheduled run late or skip slots, so a market stays due for the rest of that
-# local day until it has refreshed once. A later check the same local day does
-# not pull twice. A successful pull rewrites the live dashboard JavaScript and
-# commits that snapshot to main. It does not commit the service-account JSON
-# or the snapshot-refresh/ artifact.
+# Each market refreshes every 30 minutes. The checker runs at :00 and :30.
+# A market is due on a checker run until it has refreshed successfully in that
+# 30-minute UTC slot. A later slot the same local day pulls again. The
+# inclusive end date is still yesterday in the market timezone, so GA4 daily
+# data does not include the current local day. A successful pull rewrites the
+# live dashboard JavaScript and commits that snapshot to main. It does not
+# commit the service-account JSON or the snapshot-refresh/ artifact.
 on:
   schedule:
     - cron: "0,30 * * * *"
