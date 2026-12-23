@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh each due market group and record the 30-minute refresh slot."""
+"""Refresh each due market group and record the hourly refresh slot."""
 
 from __future__ import annotations
 
@@ -31,6 +31,27 @@ def successful_stamps(group: dict, snapshot: dict) -> tuple[dict[str, str], list
         else:
             failed.append(key)
     return stamps, failed
+
+
+def attempted_stamps(group: dict) -> dict[str, str]:
+    """Record every requested market for this hour so a second start does not pull twice."""
+    stamps = group.get("stamps") or {}
+    return {key: stamps[key] for key in group.get("keys") or [] if key in stamps}
+
+
+def mark_attempted(group: dict) -> None:
+    stamps = attempted_stamps(group)
+    if not stamps:
+        return
+    subprocess.check_call(
+        [
+            sys.executable,
+            "scripts/market_refresh_due.py",
+            "--mark",
+            json.dumps(stamps),
+        ],
+        cwd=ROOT,
+    )
 
 
 def report_group_errors(group: dict, snapshot: dict, failed: list[str]) -> None:
@@ -98,48 +119,52 @@ def main() -> None:
                 + ". Last known data is unchanged.",
                 flush=True,
             )
+            mark_attempted(group)
+            print(
+                "Marked attempted this hour: " + ", ".join(group["keys"]) + ". "
+                "Failed markets retry next hour.",
+                flush=True,
+            )
             continue
         snapshot = load_snapshot()
         stamps, failed = successful_stamps(group, snapshot)
         report_group_errors(group, snapshot, failed)
         if failed:
             any_failed = True
-        if not stamps:
+        if stamps:
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    "scripts/refresh_ga4_snapshot.py",
+                    "--from-json",
+                    "snapshot-refresh/ga4-snapshot.json",
+                    "--publish-live",
+                    "--keys",
+                    ",".join(sorted(stamps)),
+                ],
+                cwd=ROOT,
+            )
+            any_refreshed = True
+            print("Published refreshed: " + ", ".join(sorted(stamps)) + ".", flush=True)
+        else:
             print(
                 "No requested markets in this group produced series. "
                 "Last known data is unchanged.",
                 flush=True,
             )
-            continue
-        subprocess.check_call(
-            [
-                sys.executable,
-                "scripts/refresh_ga4_snapshot.py",
-                "--from-json",
-                "snapshot-refresh/ga4-snapshot.json",
-                "--publish-live",
-                "--keys",
-                ",".join(sorted(stamps)),
-            ],
-            cwd=ROOT,
+        mark_attempted(group)
+        print(
+            "Marked attempted this hour: " + ", ".join(sorted(attempted_stamps(group))) + ".",
+            flush=True,
         )
-        subprocess.check_call(
-            [
-                sys.executable,
-                "scripts/market_refresh_due.py",
-                "--mark",
-                json.dumps(stamps),
-            ],
-            cwd=ROOT,
-        )
-        any_refreshed = True
-        print("Marked refreshed: " + ", ".join(sorted(stamps)) + ".", flush=True)
+        if failed:
+            print("Failed markets retry next hour: " + ", ".join(failed) + ".", flush=True)
     if not any_refreshed:
         raise SystemExit("No due markets could be refreshed.")
     if any_failed:
         print(
             "Some markets failed. Successful markets were published; "
-            "failed markets were not marked refreshed.",
+            "failed markets keep last known data and retry next hour.",
             flush=True,
         )
 

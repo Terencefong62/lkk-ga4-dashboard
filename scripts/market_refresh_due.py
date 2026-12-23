@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Choose which markets are due for a GA4 refresh.
 
-The checker runs every 30 minutes. Each catalog market is due on a checker
-run until it has refreshed successfully in that 30-minute UTC slot. The state
-file records the slot of the last successful refresh so a second start in the
-same slot does not pull twice. A later slot the same local day is due again.
-The pull window still uses yesterday in the market timezone. Australia and
-New Zealand share one GA4 property, so each market is still selected on its
-own local date.
+The checker runs every hour. Each catalog market is due once per UTC hour.
+The state file records the hour of the last attempt so a second start in the
+same hour does not pull twice. Failed markets stay on last known data and
+retry in the next hour. The pull window still uses yesterday in the market
+timezone. Australia and New Zealand share one GA4 property, so each market
+is still selected on its own local date.
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ CATALOG_PATH = Path(__file__).resolve().parent / "ga4_domain_catalog.json"
 STATE_PATH = ROOT / "refresh-state.json"
 HKT = ZoneInfo("Asia/Hong_Kong")
 PENDING_HOUR_HKT = 8
-REFRESH_INTERVAL_MINUTES = 30
+REFRESH_INTERVAL_MINUTES = 60
 
 
 def load_catalog(path: Path = CATALOG_PATH) -> list[dict]:
@@ -110,7 +109,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="List markets due for a scheduled GA4 refresh.")
     parser.add_argument("--now", default="", help="UTC instant, ISO-8601. Default: current time.")
     parser.add_argument("--state", default=str(STATE_PATH))
-    parser.add_argument("--mark", default="", help="JSON object of market key to 30-minute refresh slot.")
+    parser.add_argument("--mark", default="", help="JSON object of market key to hourly refresh slot.")
     args = parser.parse_args(argv)
     state_path = Path(args.state)
     state = load_state(state_path)

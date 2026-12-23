@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for 30-minute refresh selection. No Google call."""
+"""Tests for hourly refresh selection. No Google call."""
 
 import importlib.util
 import unittest
@@ -71,18 +71,22 @@ class MarketRefreshDueTest(unittest.TestCase):
         self.assertIn('"nz.lkk.com":"Pacific/Auckland"', html)
         self.assertIn('"usa.lkk.com":"America/Los_Angeles"', html)
 
-    def test_refresh_slot_floors_to_thirty_minutes(self):
+    def test_refresh_slot_floors_to_the_hour(self):
         self.assertEqual(
             due.refresh_slot(datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)),
             "2026-12-21T16:00:00Z",
         )
         self.assertEqual(
             due.refresh_slot(datetime(2026, 12, 21, 16, 30, tzinfo=timezone.utc)),
-            "2026-12-21T16:30:00Z",
+            "2026-12-21T16:00:00Z",
         )
         self.assertEqual(
             due.refresh_slot(datetime(2026, 12, 21, 16, 59, tzinfo=timezone.utc)),
-            "2026-12-21T16:30:00Z",
+            "2026-12-21T16:00:00Z",
+        )
+        self.assertEqual(
+            due.refresh_slot(datetime(2026, 12, 21, 17, 0, tzinfo=timezone.utc)),
+            "2026-12-21T17:00:00Z",
         )
 
     def test_hong_kong_window_uses_yesterday_in_local_time(self):
@@ -100,48 +104,58 @@ class MarketRefreshDueTest(unittest.TestCase):
         self.assertIn("377253102", hong_kong["propertyIds"])
         self.assertEqual(hong_kong["stamps"]["hk.lkk.com"], "2026-12-21T16:00:00Z")
 
-    def test_india_half_hour_slot_is_due(self):
-        # 18:40 UTC is 00:10 in India and belongs to the 18:30 UTC slot.
+    def test_india_is_due_in_the_current_hour(self):
+        # 18:40 UTC is 00:10 in India and belongs to the 18:00 UTC hour.
         now = datetime(2026, 12, 21, 18, 40, tzinfo=timezone.utc)
         groups = due.due_groups(now, self.catalog, self.current_slots(now, skip={"in.lkk.com"}))
         self.assertEqual(self.keys(groups), ["in.lkk.com"])
         india = next(group for group in groups if "in.lkk.com" in group["keys"])
-        self.assertEqual(india["stamps"]["in.lkk.com"], "2026-12-21T18:30:00Z")
+        self.assertEqual(india["stamps"]["in.lkk.com"], "2026-12-21T18:00:00Z")
         self.assertEqual(india["end"], "2026-12-21")
 
-    def test_already_refreshed_slot_is_skipped(self):
+    def test_already_attempted_hour_is_skipped(self):
         now = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
         keys = self.keys(due.due_groups(now, self.catalog, self.current_slots(now)))
         self.assertEqual(keys, [])
 
-    def test_later_slot_the_same_local_day_is_due_again(self):
+    def test_later_hour_the_same_local_day_is_due_again(self):
         first = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
-        later = datetime(2026, 12, 21, 16, 40, tzinfo=timezone.utc)
+        later = datetime(2026, 12, 21, 17, 5, tzinfo=timezone.utc)
         state = self.current_slots(first)
         groups = due.due_groups(later, self.catalog, state)
         keys = self.keys(groups)
         catalog_keys = [entry["key"] for entry in self.catalog]
         self.assertEqual(sorted(keys), sorted(catalog_keys))
         hong_kong = next(group for group in groups if "hk.lkk.com" in group["keys"])
-        self.assertEqual(hong_kong["stamps"]["hk.lkk.com"], "2026-12-21T16:30:00Z")
+        self.assertEqual(hong_kong["stamps"]["hk.lkk.com"], "2026-12-21T17:00:00Z")
         self.assertEqual(hong_kong["end"], "2026-12-21")
 
-    def test_legacy_local_date_stamp_does_not_block_a_thirty_minute_slot(self):
+    def test_legacy_local_date_stamp_does_not_block_an_hourly_slot(self):
         now = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
         state = {entry["key"]: "2026-12-22" for entry in self.catalog}
         keys = self.keys(due.due_groups(now, self.catalog, state))
         self.assertIn("hk.lkk.com", keys)
         self.assertEqual(sorted(keys), sorted(entry["key"] for entry in self.catalog))
 
-    def test_unmarked_market_retries_in_the_same_slot(self):
-        now = datetime(2026, 12, 21, 16, 18, tzinfo=timezone.utc)
-        state = self.current_slots(now, skip={"id.lkk.com"})
+    def test_thirty_minute_stamp_does_not_block_the_hour(self):
+        now = datetime(2026, 12, 21, 16, 40, tzinfo=timezone.utc)
+        state = {entry["key"]: "2026-12-21T16:30:00Z" for entry in self.catalog}
         keys = self.keys(due.due_groups(now, self.catalog, state))
-        self.assertEqual(keys, ["id.lkk.com"])
+        self.assertEqual(sorted(keys), sorted(entry["key"] for entry in self.catalog))
 
-    def test_second_start_in_the_same_slot_does_not_pull_again(self):
+    def test_failed_market_retries_next_hour_not_on_a_second_start(self):
+        first = datetime(2026, 12, 21, 16, 10, tzinfo=timezone.utc)
+        second = datetime(2026, 12, 21, 16, 40, tzinfo=timezone.utc)
+        next_hour = datetime(2026, 12, 21, 17, 5, tzinfo=timezone.utc)
+        attempted = self.current_slots(first)
+        self.assertEqual(self.keys(due.due_groups(second, self.catalog, attempted)), [])
+        retry = self.keys(due.due_groups(next_hour, self.catalog, attempted))
+        self.assertIn("id.lkk.com", retry)
+        self.assertEqual(sorted(retry), sorted(entry["key"] for entry in self.catalog))
+
+    def test_second_start_in_the_same_hour_does_not_pull_again(self):
         first = datetime(2026, 12, 22, 2, 5, tzinfo=timezone.utc)
-        second = datetime(2026, 12, 22, 2, 16, tzinfo=timezone.utc)
+        second = datetime(2026, 12, 22, 2, 41, tzinfo=timezone.utc)
         self.assertEqual(due.refresh_slot(first), due.refresh_slot(second))
         keys = self.keys(due.due_groups(second, self.catalog, self.current_slots(first)))
         self.assertEqual(keys, [])
@@ -181,7 +195,7 @@ class MarketRefreshDueTest(unittest.TestCase):
         self.assertIn("nz.lkk.com", self.keys(later))
         self.assertEqual(later_ids.count("370583564"), 1)
 
-    def test_empty_state_selects_every_market_for_the_current_slot(self):
+    def test_empty_state_selects_every_market_for_the_current_hour(self):
         now = datetime(2026, 12, 23, 7, 30, tzinfo=timezone.utc)
         groups = due.due_groups(now, self.catalog, {})
         keys = self.keys(groups)
@@ -191,6 +205,7 @@ class MarketRefreshDueTest(unittest.TestCase):
         for group in groups:
             stamps.update(group["stamps"])
         slot = due.refresh_slot(now)
+        self.assertEqual(slot, "2026-12-23T07:00:00Z")
         for entry in self.catalog:
             self.assertEqual(stamps[entry["key"]], slot)
             local = now.astimezone(ZoneInfo(entry["timeZone"]))
