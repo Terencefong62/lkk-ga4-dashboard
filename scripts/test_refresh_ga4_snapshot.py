@@ -6,6 +6,8 @@ import datetime as dt
 import importlib.util
 import json
 import os
+import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -440,6 +442,97 @@ class RefreshTests(unittest.TestCase):
             self.assertEqual(loaded["data"]["series"]["gawa:1"][0]["sessions"], 5)
             self.assertEqual(loaded["data"]["series"]["hk.lkk.com"][-1]["sessions"], 8)
             self.assertEqual(loaded["data"]["refreshedAt"], "2026-11-05T07:26:31Z")
+
+    def test_publish_keeps_ask_scripts_and_commit_stages_rewrites(self):
+        workflow = (ROOT / ".github/workflows/refresh-ga4-snapshot.yml").read_text(encoding="utf-8")
+        add_block = re.search(r"git add -- \\\n((?:[ \t]+\S+ \\\n)+[ \t]+\S+\n)", workflow)
+        self.assertIsNotNone(add_block)
+        staged = []
+        for line in add_block.group(1).splitlines():
+            token = line.strip().rstrip("\\").strip()
+            if token:
+                staged.append(token)
+        self.assertIn("ask-config.js", staged)
+        self.assertIn("ask.js", staged)
+        self.assertIn("index.html", staged)
+
+        ask_config = 'window.LKK_ASK_ENDPOINT = "/ask";\n'
+        ask_js = "(function(){ window.LKKAskHost = true; })();\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "chunks").mkdir()
+            (repo / "index.html").write_text(
+                """<!doctype html><script src="./data.js?v=old"></script>
+<script src="./duration.js?v=old"></script>
+<script src="./extensions.js?v=old"></script>
+<script src="./magnetic.js?v=old"></script>
+<script src="./refresh.js?v=old"></script>
+<script src="./sources.js?v=old"></script>
+<script src="./drivers-complete.js?v=old"></script>
+<script src="./drivers-country-extra.js?v=old"></script>
+<script src="./delta-2026-09-03.js?v=old"></script>
+<script src="./product-origin.js?v=old"></script>
+<script src="./ask-config.js?v=ask"></script>
+<script src="./ask.js?v=ask"></script>
+""",
+                encoding="utf-8",
+            )
+            (repo / "ask-config.js").write_text(ask_config, encoding="utf-8")
+            (repo / "ask.js").write_text(ask_js, encoding="utf-8")
+            (repo / "refresh-state.json").write_text("{}\n", encoding="utf-8")
+            for name in (
+                "data.js",
+                "duration.js",
+                "extensions.js",
+                "magnetic.js",
+                "refresh.js",
+                "sources.js",
+                "drivers-complete.js",
+                "drivers-country-extra.js",
+                "delta-2026-09-03.js",
+                "product-origin.js",
+            ):
+                (repo / name).write_text(f"/* seed {name} */\n", encoding="utf-8")
+            bundle = {
+                "data": {
+                    "refreshedAt": "2026-12-24T10:12:00Z",
+                    "timezone": "Asia/Hong_Kong",
+                    "dataStart": "2026-01-01",
+                    "dataEnd": "2026-12-23",
+                    "domains": [{"host": "hk.lkk.com", "label": "Hong Kong"}],
+                    "series": {"hk.lkk.com": [{"date": "2026-12-23", "sessions": 1, "users": 1, "views": 1}]},
+                    "content": {},
+                },
+                "duration": {"hk.lkk.com": [["2026-12-23", 1]]},
+                "sources": {},
+                "drivers": {},
+                "botAdjustments": {},
+                "refreshedKeys": ["hk.lkk.com"],
+            }
+            snapshot = {"refreshedAt": "2026-12-24T10:12:00Z"}
+            subprocess.check_call(["git", "init", "-b", "main"], cwd=repo, stdout=subprocess.DEVNULL)
+            subprocess.check_call(["git", "add", "."], cwd=repo)
+            subprocess.check_call(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "init"],
+                cwd=repo,
+                stdout=subprocess.DEVNULL,
+            )
+            written = refresh.write_live_snapshot(repo, bundle, snapshot)
+            self.assertNotIn("ask-config.js", written)
+            self.assertNotIn("ask.js", written)
+            self.assertEqual((repo / "ask-config.js").read_text(encoding="utf-8"), ask_config)
+            self.assertEqual((repo / "ask.js").read_text(encoding="utf-8"), ask_js)
+            self.assertIn("patch file", (repo / "magnetic.js").read_text(encoding="utf-8"))
+            subprocess.check_call(["git", "add", "--", *staged], cwd=repo)
+            leftover = subprocess.check_output(["git", "diff", "--name-only"], cwd=repo, text=True)
+            self.assertEqual(leftover, "")
+            subprocess.check_call(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "Refresh GA4 live snapshot"],
+                cwd=repo,
+                stdout=subprocess.DEVNULL,
+            )
+            dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, text=True)
+            self.assertEqual(dirty, "")
 
     def test_refresh_instant_is_utc_and_dashboard_reads_it(self):
         self.assertEqual(refresh.as_utc_iso("2026-11-05T15:26:31+08:00"), "2026-11-05T07:26:31Z")
