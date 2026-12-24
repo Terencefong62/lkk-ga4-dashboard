@@ -117,9 +117,17 @@ jobs:
             product-origin.js \
             refresh-state.json \
             chunks \
-            delta-*.js
+            delta-*.js \
+            ask-config.js \
+            ask.js
           if git diff --cached --name-only | grep -E '(snapshot-refresh|service.account|service_account|ga4-mcp-|ga4-sa-)'; then
             echo "Refusing to commit credentials or the raw snapshot directory." >&2
+            exit 1
+          fi
+          if ! git diff --quiet; then
+            echo "Unstaged tracked files remain after staging the live snapshot:" >&2
+            git diff --name-only >&2
+            git status --porcelain >&2
             exit 1
           fi
           if git diff --cached --quiet; then

@@ -79,6 +79,15 @@ NOOP_JS = (
     "*/\n"
 )
 
+# Snapshot patch scripts that index.html still loads. Ask Box files are also
+# loaded there, but they are not snapshot patches and must stay unchanged.
+PATCH_SCRIPTS = {
+    "magnetic.js",
+    "refresh.js",
+    "drivers-country-extra.js",
+    "product-origin.js",
+}
+
 DAILY_METRICS = [
     "sessions",
     "activeUsers",
@@ -1302,6 +1311,10 @@ def _cache_token(snapshot: dict) -> str:
     return f"{digits or 'ga4'}-ga4"
 
 
+def _is_patch_script(name: str) -> bool:
+    return name in PATCH_SCRIPTS or (name.startswith("delta-") and name.endswith(".js"))
+
+
 def write_live_snapshot(repo_root: Path, bundle: dict, snapshot: dict) -> list[str]:
     """Rewrite the files index.html loads. Returns the relative paths written."""
     index_path = repo_root / "index.html"
@@ -1323,8 +1336,11 @@ def write_live_snapshot(repo_root: Path, bundle: dict, snapshot: dict) -> list[s
             _write_global(repo_root, name, global_name, value)
         elif name == "index.html":
             continue
-        else:
+        elif _is_patch_script(name):
             _safe_repo_js(repo_root, name).write_text(NOOP_JS, encoding="utf-8")
+        else:
+            # Keep Ask Box and any other non-snapshot scripts that index.html loads.
+            continue
         written.append(name)
     token = _cache_token(snapshot)
     index_path.write_text(_bump_cache(index_text, token), encoding="utf-8")
