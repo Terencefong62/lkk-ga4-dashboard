@@ -5,8 +5,10 @@ name: Refresh GA4 snapshot
 # Failed markets keep last known data and retry next hour. The inclusive end
 # date is still yesterday in the market timezone, so GA4 daily data does not
 # include the current local day. A successful pull rewrites the live dashboard
-# JavaScript and commits that snapshot to main. It does not commit the
-# service-account JSON or the snapshot-refresh/ artifact.
+# JavaScript and commits that snapshot to main. That push uses GITHUB_TOKEN,
+# which does not start the Pages workflow, so this job then dispatches the
+# Pages deploy. It does not commit the service-account JSON or the
+# snapshot-refresh/ artifact.
 on:
   schedule:
     - cron: "0 * * * *"
@@ -99,9 +101,11 @@ jobs:
         run: python scripts/fetch_product_origin.py
 
       - name: Commit live snapshot to main
+        id: commit
         if: steps.due.outputs.due == 'true'
         run: |
           set -euo pipefail
+          echo "pushed=false" >> "$GITHUB_OUTPUT"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- \
@@ -138,6 +142,31 @@ jobs:
           git fetch origin main
           git pull --rebase origin main
           git push origin HEAD:main
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish dashboard to GitHub Pages
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A push made with GITHUB_TOKEN does not trigger on: push workflows.
+          # workflow_dispatch does, so ask the Pages workflow to deploy main.
+          prev=$(gh run list --workflow pages.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          gh workflow run pages.yml --ref main
+          run_id=""
+          for _ in $(seq 1 30); do
+            run_id=$(gh run list --workflow pages.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            if [ -n "$run_id" ] && [ "$run_id" != "$prev" ]; then
+              break
+            fi
+            sleep 3
+          done
+          if [ -z "$run_id" ] || [ "$run_id" = "$prev" ]; then
+            echo "GitHub Pages deploy did not start." >&2
+            exit 1
+          fi
+          gh run watch "$run_id" --exit-status
 
       - name: Fail if refresh failed
         if: steps.refresh.outcome == 'failure'

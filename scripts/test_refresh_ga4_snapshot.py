@@ -534,6 +534,15 @@ class RefreshTests(unittest.TestCase):
             dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, text=True)
             self.assertEqual(dirty, "")
 
+    def test_successful_snapshot_push_dispatches_pages_deploy(self):
+        workflow = (ROOT / ".github/workflows/refresh-ga4-snapshot.yml").read_text(encoding="utf-8")
+        self.assertIn('cron: "0 * * * *"', workflow)
+        self.assertIn("gh workflow run pages.yml --ref main", workflow)
+        self.assertIn("steps.commit.outputs.pushed == 'true'", workflow)
+        self.assertIn('echo "pushed=true" >> "$GITHUB_OUTPUT"', workflow)
+        pages = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", pages)
+
     def test_refresh_instant_is_utc_and_dashboard_reads_it(self):
         self.assertEqual(refresh.as_utc_iso("2026-11-05T15:26:31+08:00"), "2026-11-05T07:26:31Z")
         self.assertEqual(refresh.as_utc_iso("2026-11-05T08:00:00Z"), "2026-11-05T08:00:00Z")
