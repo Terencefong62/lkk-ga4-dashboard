@@ -5,7 +5,8 @@ import worker from "../cloudflare/ask-worker.js";
 import { referrerClass, referrerKey } from "../cloudflare/ga4-origin.js";
 
 const wranglerToml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
-assert.match(wranglerToml, /id = "04b1809f5c1c4ca5a1d584dbe347975b"/);
+assert.match(wranglerToml, /id = "52f7511abfa742fbab34cd245371a788"/);
+assert.doesNotMatch(wranglerToml, /04b1809f5c1c4ca5a1d584dbe347975b/);
 assert.doesNotMatch(wranglerToml, /2bcd61a7709649bb8d4619449f90931d/);
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
