@@ -71,6 +71,11 @@ CHUNKED_GLOBALS = {
     "sources.js": ("__LKK_SOURCES_PARTS", "sources"),
     "drivers-complete.js": ("__LKK_DRIVERS_PARTS", "drivers-complete"),
 }
+# Last successful Worker deploy served a 3.5 MB product-origin.js. The next
+# snapshot grew that file to 8.1 MB and Workers Builds started failing.
+# Keep each published piece near the other snapshot chunks. Do not base64
+# this file: that encoding pushed the uploaded assets over 25 MiB.
+PRODUCT_ORIGIN_PART_CHARS = CHUNK_CHARS
 
 NOOP_JS = (
     "/* This patch file is loaded by index.html. The refresh job folds its\n"
@@ -1280,8 +1285,58 @@ def _write_chunked(repo_root: Path, script_name: str, source: str) -> None:
     _safe_repo_js(repo_root, script_name).write_text(loader, encoding="utf-8")
 
 
-def _write_global(repo_root: Path, script_name: str, global_name: str, value: object) -> None:
-    source = _assignment_js(global_name, value)
+def _js_string(text: str) -> str:
+    encoded = json.dumps(text, ensure_ascii=False)
+    return (
+        encoded.replace("<", "\\u003c")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def write_product_origin_script(repo_root: Path, source: str) -> None:
+    """Publish product-origin.js, splitting a large file into script pieces."""
+    assert_no_credentials(source)
+    prefix = "product-origin"
+    chunk_dir = repo_root / "chunks"
+    if len(source) <= DIRECT_JS_LIMIT:
+        if chunk_dir.is_dir():
+            for stale in chunk_dir.glob(f"{prefix}-*.js"):
+                stale.unlink()
+        _safe_repo_js(repo_root, "product-origin.js").write_text(source, encoding="utf-8")
+        return
+    parts = [
+        source[index : index + PRODUCT_ORIGIN_PART_CHARS]
+        for index in range(0, len(source), PRODUCT_ORIGIN_PART_CHARS)
+    ] or [""]
+    chunk_dir = _safe_repo_js(repo_root, "chunks/keep.js").parent
+    chunk_dir.mkdir(parents=True, exist_ok=True)
+    for stale in chunk_dir.glob(f"{prefix}-*.js"):
+        stale.unlink()
+    tags = []
+    for index, part in enumerate(parts):
+        relative = f"chunks/{prefix}-{index}.js"
+        _safe_repo_js(repo_root, relative).write_text(
+            "window.__LKK_PRODUCT_ORIGIN_SRC+=" + _js_string(part) + ";\n",
+            encoding="utf-8",
+        )
+        tags.append(f'<script src="./{relative}"><\\/script>')
+    final = f"chunks/{prefix}-final.js"
+    _safe_repo_js(repo_root, final).write_text(
+        "(0,eval)(window.__LKK_PRODUCT_ORIGIN_SRC);delete window.__LKK_PRODUCT_ORIGIN_SRC;\n",
+        encoding="utf-8",
+    )
+    tags.append(f'<script src="./{final}"><\\/script>')
+    loader = (
+        'window.__LKK_PRODUCT_ORIGIN_SRC="";document.write(\''
+        + "".join(tags)
+        + "');\n"
+    )
+    _safe_repo_js(repo_root, "product-origin.js").write_text(loader, encoding="utf-8")
+
+
+def write_published_script(repo_root: Path, script_name: str, source: str) -> None:
+    """Write a dashboard script, splitting it into chunk files when it is large."""
     assert_no_credentials(source)
     if script_name in CHUNKED_GLOBALS and len(source) > DIRECT_JS_LIMIT:
         _write_chunked(repo_root, script_name, source)
@@ -1293,6 +1348,10 @@ def _write_global(repo_root: Path, script_name: str, global_name: str, value: ob
             for stale in chunk_dir.glob(f"{prefix}-*.js"):
                 stale.unlink()
     _safe_repo_js(repo_root, script_name).write_text(source, encoding="utf-8")
+
+
+def _write_global(repo_root: Path, script_name: str, global_name: str, value: object) -> None:
+    write_published_script(repo_root, script_name, _assignment_js(global_name, value))
 
 
 def _bump_cache(index_text: str, token: str) -> str:

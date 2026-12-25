@@ -37,6 +37,7 @@ from refresh_ga4_snapshot import (  # noqa: E402
     fetch_report_rows,
     iso_from_ga4,
     parse_service_account,
+    write_product_origin_script,
 )
 
 # Property that actually owns each consumer host. Leakage from another
@@ -317,7 +318,9 @@ def write_origin(product: dict, recipe: dict, from_recipes: dict, product_other:
     )
     if "private_key" in source or "service_account" in source:
         raise SystemExit("Refusing to write credentials into product-origin.js")
-    target.write_text(source, encoding="utf-8")
+    # Workers Builds failed once this file grew from 3.5 MB to 8.1 MB.
+    # Publish it as smaller script pieces so no single asset is that large.
+    write_product_origin_script(REPO, source)
     print(f"Wrote {target.name} ({target.stat().st_size} bytes)", flush=True)
     return target
 
