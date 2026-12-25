@@ -19,7 +19,7 @@ required = [ "DASHBOARD_PASSWORD" ]
 
 [[kv_namespaces]]
 binding = "LOGIN_LOCKS"
-id = "04b1809f5c1c4ca5a1d584dbe347975b"
+id = "52f7511abfa742fbab34cd245371a788"
 
 [[d1_databases]]
 binding = "DB"
@@ -30,7 +30,7 @@ migrations_dir = "migrations"
 [previews.vars]
 ENVIRONMENT = "preview"
 
-# Preview LOGIN_LOCKS is omitted because that namespace is gone. Production stays on 04b1809f5c1c4ca5a1d584dbe347975b.
+# Preview LOGIN_LOCKS is omitted because that namespace is gone. Production stays on 52f7511abfa742fbab34cd245371a788.
 
 [[previews.d1_databases]]
 binding = "DB"
