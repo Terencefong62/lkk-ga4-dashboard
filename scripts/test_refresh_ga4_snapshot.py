@@ -534,6 +534,48 @@ class RefreshTests(unittest.TestCase):
             dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=repo, text=True)
             self.assertEqual(dirty, "")
 
+    def test_large_product_origin_is_published_in_chunks(self):
+        source = (
+            "window.GA4_PRODUCT_ORIGIN="
+            + json.dumps({"hk.lkk.com": {"/en/products/soy": [[0, 1, 0, 2]] * 30000}})
+            + ";\n"
+            "window.GA4_RECIPE_ORIGIN={};\n"
+        )
+        self.assertGreater(len(source), refresh.DIRECT_JS_LIMIT)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "chunks").mkdir()
+            refresh.write_product_origin_script(repo, source)
+            loader = (repo / "product-origin.js").read_text(encoding="utf-8")
+            self.assertIn("__LKK_PRODUCT_ORIGIN_SRC", loader)
+            self.assertIn("chunks/product-origin-0.js", loader)
+            self.assertNotIn("GA4_PRODUCT_ORIGIN", loader)
+            parts = []
+            chunk_paths = [
+                path
+                for path in (repo / "chunks").glob("product-origin-*.js")
+                if path.name != "product-origin-final.js"
+            ]
+            chunk_paths.sort(key=lambda path: int(path.stem.rsplit("-", 1)[1]))
+            prefix = "window.__LKK_PRODUCT_ORIGIN_SRC+="
+            for path in chunk_paths:
+                text = path.read_text(encoding="utf-8")
+                self.assertTrue(text.startswith(prefix))
+                parts.append(json.loads(text[len(prefix) :].strip()[:-1]))
+            self.assertEqual("".join(parts), source)
+            largest = max(path.stat().st_size for path in (repo / "chunks").glob("product-origin-*.js"))
+            self.assertLess(largest, 500_000)
+            published = (repo / "product-origin.js").stat().st_size + sum(
+                path.stat().st_size for path in (repo / "chunks").glob("product-origin-*.js")
+            )
+            self.assertLess(published, len(source.encode("utf-8")) + 80_000)
+
+        writer = (ROOT / "scripts/fetch_product_origin.py").read_text(encoding="utf-8")
+        self.assertIn("write_product_origin_script", writer)
+        current = (ROOT / "product-origin.js").read_text(encoding="utf-8")
+        self.assertIn("chunks/product-origin-0.js", current)
+        self.assertLess((ROOT / "product-origin.js").stat().st_size, refresh.DIRECT_JS_LIMIT)
+
     def test_successful_snapshot_push_dispatches_pages_deploy(self):
         workflow = (ROOT / ".github/workflows/refresh-ga4-snapshot.yml").read_text(encoding="utf-8")
         self.assertIn('cron: "0 * * * *"', workflow)
